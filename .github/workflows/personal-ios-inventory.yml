@@ -1,0 +1,69 @@
+name: Tangent iOS Inventory
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  inventory:
+    if: github.repository == 'bpdev97/tangent' && github.ref == 'refs/heads/main' && github.actor_id == '10634312' && github.triggering_actor == 'bpdev97'
+    runs-on: ubuntu-24.04
+    environment: personal-release
+    timeout-minutes: 3
+    steps:
+      # Never load repository code, dependencies or user input with this credential.
+      - name: Check personal builds and channel updates
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        shell: python
+        run: |
+          import json, os, re, urllib.request
+
+          query = """
+          {
+            app {
+              byId(appId: "8c5853ac-04f2-4d67-9f59-a699cb3c9776") {
+                builds(limit: 5, offset: 0, filter: {platform: IOS, buildProfile: "personal"}) {
+                  appBuildVersion gitCommitHash status createdAt
+                }
+                updateChannelByName(name: "personal") {
+                  updateBranches(limit: 5, offset: 0) {
+                    updates(limit: 5, offset: 0) { createdAt gitCommitHash platform }
+                  }
+                }
+              }
+            }
+          }
+          """
+          request = urllib.request.Request(
+              "https://api.expo.dev/graphql",
+              data=json.dumps({"query": query}).encode(),
+              headers={"Authorization": "Bearer " + os.environ["EXPO_TOKEN"],
+                       "Content-Type": "application/json", "User-Agent": "Tangent/1.0"},
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              result = json.load(response)
+          if result.get("errors"):
+              raise SystemExit("Could not read the personal iOS inventory")
+          app = result["data"]["app"]["byId"]
+          branches = app["updateChannelByName"]["updateBranches"]
+          if not app["builds"] or not branches or len(branches) == 5:
+              raise SystemExit("Incomplete personal iOS inventory")
+
+          def report(kind, item):
+              sha = item.get("gitCommitHash") or "unknown"
+              fields = [kind, item["createdAt"], sha]
+              if kind == "build":
+                  fields += [item["status"], item["appBuildVersion"] or "unknown"]
+              if not all(re.fullmatch(r"[a-zA-Z0-9.:_+-]{1,64}", field) for field in fields):
+                  raise SystemExit("Unexpected EAS metadata")
+              print("Inventory", *fields)
+
+          for build in app["builds"]:
+              report("build", build)
+          for branch in branches:
+              for update in branch["updates"]:
+                  if update["platform"].lower() == "ios":
+                      report("update", update)
+          print("Inventory complete")
