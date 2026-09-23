@@ -69,6 +69,7 @@ import { preloadWelcomeArt } from "./components/ui/WelcomeIntro";
 import { consumeInitialAppURL, restoreDraftLinkState, shouldHandleAppLink } from "./lib/appLinking";
 import { consumeAndroidLaunchIntent } from "./native/androidLaunchIntent";
 import { PERSONAL_MOBILE_DISTRIBUTION } from "../../../downstream/mobile-config";
+import { AgentAwarenessConnectionBridge } from "./features/agent-awareness/AgentAwarenessConnectionBridge";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { WelcomeAfterSignOut } from "./features/connection/WelcomeRouteScreen";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
@@ -399,6 +400,8 @@ function AppContent() {
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
       <ConnectDeviceApprovalCoordinator />
+      {/* Tangent(FORK-PUSH-001) */}
+      <AgentAwarenessConnectionBridge />
       <GestureHandlerRootView
         className="flex-1"
         onTouchStartCapture={perfProbe?.touchStart}
