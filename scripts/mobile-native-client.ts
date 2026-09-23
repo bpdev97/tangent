@@ -1,3 +1,4 @@
+import { PERSONAL_MOBILE_DISTRIBUTION } from "../downstream/mobile-config.ts";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -140,13 +141,17 @@ interface ClientApp {
   readonly install: string;
   readonly next: string;
 }
+const nativeName = PERSONAL_MOBILE_DISTRIBUTION.developmentAppName.replace(/ /g, "");
 const clientApps = {
   expo: {
     name: "expo",
     directory: "apps/mobile",
     packageName: "@t3tools/mobile",
-    bundleId: { ios: "com.t3tools.t3code.dev", android: "com.t3tools.t3code.dev" },
-    artifactNames: { ios: "T3CodeDev.app", android: "app-debug.apk" },
+    bundleId: {
+      ios: `${PERSONAL_MOBILE_DISTRIBUTION.iosBundleIdentifier}.dev`,
+      android: "com.t3tools.t3code.dev",
+    },
+    artifactNames: { ios: `${nativeName}.app`, android: "app-debug.apk" },
     variant: "development",
     install: "vp run mobile:install",
     next: "start Metro with vp run dev:client",
@@ -803,9 +808,9 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
     [
       "xcodebuild",
       "-workspace",
-      path.join(app, "ios/T3CodeDev.xcworkspace"),
+      path.join(app, `ios/${nativeName}.xcworkspace`),
       "-scheme",
-      "T3CodeDev",
+      nativeName,
       ...simulatorBuild,
       "-derivedDataPath",
       output,
@@ -1390,7 +1395,7 @@ const installIntoSession = Effect.fn("nativeClient.installIntoSession")(function
         ...(app.name === "nitro"
           ? ["--relaunch", ...server.flatMap((argument) => ["--launch-args", argument])]
           : [
-              `t3code-dev://expo-development-client/?url=${url}&disableOnboarding=1&disableFab=1&disableAutoLaunch=1`,
+              `${PERSONAL_MOBILE_DISTRIBUTION.developmentScheme}://expo-development-client/?url=${url}&disableOnboarding=1&disableFab=1&disableAutoLaunch=1`,
             ]),
         ...target,
       ],
