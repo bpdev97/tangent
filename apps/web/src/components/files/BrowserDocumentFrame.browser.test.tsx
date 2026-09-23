@@ -103,6 +103,9 @@ describe("HtmlRenderDocument", () => {
     expect(onCite).toHaveBeenCalledTimes(1);
 
     await revenue.click();
+    // Tangent(FORK-MAINT-001): the frame reports selection changes asynchronously.
+    // Wait for the old toolbar to close before checking for the next selection.
+    await expect.element(menu).not.toBeInTheDocument();
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });

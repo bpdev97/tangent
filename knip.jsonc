@@ -36,6 +36,7 @@
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
         "knip-schemas.ts",
+        "tangent-review.ts", // Tangent(FORK-MAINT-001) Read-only local entry point.
         "linux-after-pack.ts",
         "macos-after-pack.ts",
         "mobile-behavior/fake-fx.ts",
