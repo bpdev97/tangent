@@ -472,7 +472,7 @@ describe("DirectEndpoints over T3 Connect", () => {
   effectIt.effect("opens a loopback server to private networks only while T3 Connect is on", () =>
     Effect.gen(function* () {
       // Skip the real 169.254.169.254 probe so cloud VMs match non-cloud hosts.
-      yield* Effect.acquireRelease(
+      const probe = yield* Effect.acquireRelease(
         Effect.sync(() =>
           vi.spyOn(NodeNet.Socket.prototype, "connect").mockImplementation(function (
             this: NodeNet.Socket,
@@ -489,6 +489,8 @@ describe("DirectEndpoints over T3 Connect", () => {
       // The listeners open with the link, before any device asks for an address.
       yield* Queue.offer(tunnelWanted, true);
       expect(yield* Queue.take(listened)).toEqual(["192.168.1.10", "100.101.102.103"]);
+      // Tangent(FORK-MAINT-001): exercise the metadata probe exactly once.
+      expect(probe).toHaveBeenCalledTimes(1);
       expect(yield* service.resolve()).toEqual([
         { kind: "lan", httpBaseUrl: "http://192.168.1.10:3773/" },
       ]);
