@@ -190,7 +190,9 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
   // The steps must back up and update the home the service serves, not the shell's default.
   it.effect.each([
-    ["a V1 server in the default home", ".t3", "state.sqlite"],
+    // Tangent(FORK-DIST-001): recovery must explicitly name either home.
+    ["a V1 server in the default home", ".bpdev-code", "state.sqlite"],
+    ["a V1 server in the upstream home", ".t3", "state.sqlite"],
     ["a V2 server in another home", "t3-work", "statev2.sqlite"],
   ] as const)("the steps for %s name its database and home", ([, directory, file]) =>
     Effect.gen(function* () {

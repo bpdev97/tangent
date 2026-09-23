@@ -3,11 +3,13 @@ import { assert, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CommandAvailability, WindowsShellEnvironment } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as FileSystem from "effect/FileSystem";
 
 import {
   fixPath,
   PosixAccountShell,
+  resolveBaseDir,
   PosixShellProbeExecFile,
   refreshWindowsPath,
 } from "./os-jank.ts";
@@ -174,4 +176,14 @@ it.effect("adds a directory an installer wrote to the registry after launch", ()
 
     assert.deepEqual(env, { PATH: `C:\\Tools;C:\\Windows;${installed}` });
   }),
+);
+
+it.effect("Tangent defaults to isolated state and preserves explicit homes", () =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const home = yield* HostProcess.HomeDirectory;
+    assert.equal(yield* resolveBaseDir(undefined), path.join(home, ".bpdev-code"));
+    const custom = path.join(home, "custom");
+    assert.equal(yield* resolveBaseDir(custom), custom);
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
