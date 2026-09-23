@@ -37,7 +37,9 @@ it.each([1])("blocks legacy launcher protocol %i with exact recovery steps", (la
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toMatch(new RegExp(`\\b${launcherProtocol}\\b`));
   expect(reason).toMatch(new RegExp(`\\b${SERVICE_LAUNCHER_PROTOCOL}\\b`));
-  expect(reason).toContain("curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=9.8.7 sh");
+  expect(reason).toContain(
+    "curl -fsSL https://raw.githubusercontent.com/bpdev97/tangent/main/scripts/install.sh | T3CODE_VERSION=9.8.7 sh",
+  );
   expect(reason).toContain("~/.local/bin/t3 service install");
   expect(reason).toContain("t3 --version");
   expect(reason).toContain("which -a t3");
@@ -113,7 +115,7 @@ it.each([
     "an old launcher whose installed service already starts a safe one",
     {
       runningLauncherVersion: "0.1.17-nightly.20261217.6347",
-      nextLauncherVersion: "0.1.18-nightly.20261223.6656",
+      nextLauncherVersion: "0.2.32",
       restartCommand: "t3 service restart --base-dir /home/me/.t3",
     },
     "Run `t3 service restart --base-dir /home/me/.t3`",
@@ -184,6 +186,39 @@ const askPreflight = (
   );
 
 it.layer(NodeServices.layer)("service preflight database", (it) => {
+  // Tangent(FORK-DIST-001): the recovery steps must address the running personal service.
+  it.effect.each([
+    ["darwin", "launchctl bootout gui/$(id -u)/com.bpdev97.tangent.service"],
+    ["linux", "systemctl --user stop tangent.service"],
+  ] as const)("blocks unsafe Tangent launchers on %s", ([, stop]) =>
+    Effect.gen(function* () {
+      const check = (runningLauncherVersion: string | null) =>
+        runServicePreflight({
+          databasePath: "/missing/state.sqlite",
+          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+          trial: { ...noMemory, runningLauncherVersion },
+        });
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const guide = yield* fs.readFileString(
+        yield* path.fromFileUrl(
+          new URL("../../../../docs/user/tangent-updating.md", import.meta.url),
+        ),
+      );
+      expect(guide).toContain(stop);
+      expect(guide).toContain("~/.bpdev-code");
+      for (const version of [null, "0.2.31", "0.2.32-preview.20261216.1"]) {
+        expect(check(version)).toMatchObject({
+          status: "blocked",
+          reason: expect.stringContaining(
+            "https://github.com/bpdev97/tangent/blob/main/docs/user/tangent-updating.md#update-refused-old-service-launcher",
+          ),
+        });
+      }
+      expect(check("0.2.32").status).toBe("ready");
+    }),
+  );
+
   const launcher = { protocol: SERVICE_LAUNCHER_PROTOCOL, childVersion: "0.1.16" };
   // A running launcher outlives updates and keeps its protocol, so only its context tells them apart.
   it.effect.each([
@@ -231,7 +266,9 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
   // The steps must back up and update the home the service serves, not the shell's default.
   it.effect.each([
-    ["a V1 server in the default home", ".t3", "state.sqlite"],
+    // Tangent(FORK-DIST-001): recovery must explicitly name either home.
+    ["a V1 server in the default home", ".bpdev-code", "state.sqlite"],
+    ["a V1 server in the upstream home", ".t3", "state.sqlite"],
     ["a V2 server in another home", "t3-work", "statev2.sqlite"],
   ] as const)("the steps for %s name its database and home", ([, directory, file]) =>
     Effect.gen(function* () {

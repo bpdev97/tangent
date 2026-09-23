@@ -1,6 +1,7 @@
 import { createReviewPrompt } from "@t3tools/client-runtime/app-store";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Platform } from "react-native";
 import * as StoreReview from "expo-store-review";
 
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -8,6 +9,8 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 
 export const reviewPrompt = createReviewPrompt({
   load: () => {
+    // Tangent(FORK-DIST-001): personal iOS builds have no public store listing.
+    if (Platform.OS === "ios") return undefined;
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
     return AsyncResult.isSuccess(preferences)
       ? (preferences.value.reviewPrompt ?? null)

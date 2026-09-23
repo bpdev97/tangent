@@ -239,6 +239,22 @@ describe("server state projection", () => {
     }),
   );
 
+  it("links only the exact Tangent recovery guide in personal update errors", () => {
+    const url =
+      "https://github.com/bpdev97/tangent/blob/main/docs/user/tangent-updating.md#update-refused-old-service-launcher";
+    expect(splitMoreInfoLink(`Failed. More info: ${url}`)).toEqual({
+      text: "Failed.",
+      moreInfoUrl: url,
+    });
+    for (const other of [
+      url + "?redirect",
+      url.replace("tangent-updating", "other"),
+      url.replace("github.com", "user@github.com"),
+    ]) {
+      expect(splitMoreInfoLink(`Failed. More info: ${other}`).moreInfoUrl).toBeNull();
+    }
+  });
+
   it("splits a trailing T3 docs More info link and rejects other or unsafe URLs", () => {
     const url =
       "https://github.com/pingdotgg/t3code/blob/main/docs/user/updating.md#update-refused-old-service-launcher";
