@@ -76,6 +76,8 @@ import {
   planMcpServerSecrets,
   redactMcpServerSecrets,
 } from "./mcpServerSecrets.ts";
+import * as PersonalPushSettingsSecret from "./personalPush/settingsSecret.ts";
+import { personalRelayIssue } from "@t3tools/contracts/personalPush";
 
 import {
   mapSettingsSecrets,
@@ -183,10 +185,13 @@ export function redactServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
 ): ServerSettings {
-  const redacted = mapSettingsSecrets(settings, (secret) =>
-    secret.sensitive
-      ? { value: "", redacted: secret.redacted || secret.value.length > 0 }
-      : { value: secret.value, redacted: false },
+  // Tangent(FORK-PUSH-001)
+  const redacted = PersonalPushSettingsSecret.redactPersonalPushRelayForClient(
+    mapSettingsSecrets(settings, (secret) =>
+      secret.sensitive
+        ? { value: "", redacted: secret.redacted || secret.value.length > 0 }
+        : { value: secret.value, redacted: false },
+    ),
   );
   // Older clients decode secret fields as strings and fail on a reference, so they see a saved secret.
   const shaped = client.secretReferences
@@ -1238,6 +1243,16 @@ const make = Effect.gen(function* () {
           Option.isSome(value) ? textDecoder.decode(value.value) : "",
         );
       }
+      // Tangent(FORK-PUSH-001)
+      const personalPushRelay =
+        yield* PersonalPushSettingsSecret.materializePersonalPushRelayPassword(
+          settings.personalPushRelay,
+          secretStore,
+        ).pipe(
+          Effect.mapError(
+            (cause) => new ServerSettingsError({ settingsPath, operation: "read-secret", cause }),
+          ),
+        );
       const mcpSecrets = new Map<string, string>();
       for (const secretName of mcpServerSecretNames(settings)) {
         const value = yield* secretStore
@@ -1250,7 +1265,7 @@ const make = Effect.gen(function* () {
         if (Option.isSome(value)) mcpSecrets.set(secretName, textDecoder.decode(value.value));
       }
       return materializeMcpServerSecrets(
-        mapSettingsSecrets(settings, (secret) => ({
+        mapSettingsSecrets({ ...settings, personalPushRelay }, (secret) => ({
           value:
             secret.sensitive && secret.redacted
               ? (storedSecrets.get(secret.secretName) ?? "")
@@ -1377,6 +1392,10 @@ const make = Effect.gen(function* () {
             : {}),
         });
       }
+      // Tangent(FORK-PUSH-001)
+      const personalPush = PersonalPushSettingsSecret.persistPersonalPushRelayPassword(
+        next.personalPushRelay,
+      );
       // A redacted row still claims its stored secret, so a duplicate row must not remove it.
       const kept = changes.filter(
         (change) => change.kind === "write" || !keptSecretNames.has(change.secretName),
@@ -1396,7 +1415,10 @@ const make = Effect.gen(function* () {
               : { kind: "remove", secretName: change.secretName, operation: "remove-secret" },
         );
       }
-      return { settings: mcp.settings, changes: kept };
+      return {
+        settings: { ...mcp.settings, personalPushRelay: personalPush.relay },
+        changes: [...kept, ...personalPush.changes],
+      };
     });
 
   const rollbackSettingsSecretWrites = (
@@ -1513,6 +1535,13 @@ const make = Effect.gen(function* () {
             operation: "read-file",
             cause: parseFailure.value,
           });
+        }
+        // Tangent(FORK-PUSH-001) Check the destination under the same lock as the secret write.
+        if (
+          patch.personalPushRelay &&
+          personalRelayIssue(current.personalPushRelay, patch.personalPushRelay)
+        ) {
+          return yield* new ServerSettingsError({ settingsPath, operation: "normalize" });
         }
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.

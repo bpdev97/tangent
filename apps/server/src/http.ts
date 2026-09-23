@@ -4,7 +4,7 @@ import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequ
 import * as Mime from "effect/http/Mime";
 import {
   AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
+  type AuthEnvironmentScope,
   EnvironmentHttpApi,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
 } from "@t3tools/contracts";
@@ -620,10 +620,11 @@ function resolveDevRedirectUrl(devUrl: URL, requestUrl: URL): string {
   return redirectUrl.toString();
 }
 
-const authenticateRawRouteWithScope =
+// Tangent(FORK-PUSH-001): exported for the personal push routes.
+export const authenticateRawRouteWithScope =
   /* Request instrumentation already owns the span; keep this helper in that context. */
   Effect.fnUntraced(function* (
-    scope: typeof AuthOrchestrationReadScope | typeof AuthOrchestrationOperateScope,
+    ...scopes: readonly [AuthEnvironmentScope, ...AuthEnvironmentScope[]]
   ) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
@@ -639,8 +640,8 @@ const authenticateRawRouteWithScope =
         failEnvironmentInternal("internal_error", error),
       ),
     );
-    if (!session.scopes.includes(scope)) {
-      return yield* failEnvironmentScopeRequired(scope);
+    for (const scope of scopes) {
+      if (!session.scopes.includes(scope)) return yield* failEnvironmentScopeRequired(scope);
     }
   });
 
