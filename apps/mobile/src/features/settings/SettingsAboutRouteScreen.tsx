@@ -141,11 +141,14 @@ function AppSettingsSection() {
           onPress={openStorePage}
         />
       )}
-      <SettingsRow
-        icon="star"
-        label={gt`Rate T3 Code`}
-        onPress={() => void tryOpenExternalUrl(storeReviewUrl(storePlatform))}
-      />
+      {/* Tangent(FORK-DIST-001): the public listing belongs to upstream. */}
+      {storePlatform === "android" ? (
+        <SettingsRow
+          icon="star"
+          label={gt`Rate T3 Code`}
+          onPress={() => void tryOpenExternalUrl(storeReviewUrl(storePlatform))}
+        />
+      ) : null}
       <SettingsRow icon="internaldrive" label={gt`Client Storage`} target="SettingsClientStorage" />
       <SettingsRow icon="stethoscope" label={gt`Diagnostics`} target="SettingsDiagnostics" />
       <SettingsRow

@@ -8,20 +8,21 @@ const MISMATCH_HINT =
   "Version mismatch. Try syncing the client and server to the same T3 Code version.";
 
 describe("versionSkew", () => {
-  it("updates only the proven install and safely quotes its paths", () => {
+  it("keeps Tangent updates out of the upstream package registry", () => {
+    expect(manualServerUpdateCommand("0.0.45")).toBe("t3 update 0.0.45");
     expect(manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/node" })).toBe(
-      "npm install --global --prefix '/opt/node' t3@0.0.45",
+      "t3 update 0.0.45",
     );
-    expect(
-      manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/maria's node" }),
-    ).toBe("npm install --global --prefix '/opt/maria'\\''s node' t3@0.0.45");
+  });
+
+  it("uses the identified launcher even when another t3 is on PATH", () => {
     expect(
       manualServerUpdateCommand("0.0.45", {
         kind: "t3-launcher",
         launcher: "t3",
-        baseDir: "/home/u/.t3",
+        baseDir: "/home/u/.bpdev-code",
       }),
-    ).toBe("'t3' update --base-dir '/home/u/.t3' 0.0.45");
+    ).toBe("'t3' update --base-dir '/home/u/.bpdev-code' 0.0.45");
     expect(
       manualServerUpdateCommand("0.0.45", {
         kind: "t3-launcher",

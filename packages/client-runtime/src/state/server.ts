@@ -16,6 +16,7 @@ import {
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
   ServerSelfUpdateError,
+  updatingTroubleshootingUrl,
 } from "@t3tools/contracts/server";
 import {
   SERVER_SETTINGS_DEFAULTS_DIGEST,
@@ -640,7 +641,9 @@ export function splitMoreInfoLink(message: string): MoreInfoLinkParts {
       parsed.origin !== T3_DOCS_ORIGIN ||
       parsed.username !== "" ||
       parsed.password !== "" ||
-      !parsed.pathname.startsWith(T3_DOCS_PATH_PREFIX)
+      // Tangent(FORK-DIST-001): only the exact personal recovery link.
+      (!parsed.pathname.startsWith(T3_DOCS_PATH_PREFIX) &&
+        candidate !== updatingTroubleshootingUrl("update-refused-old-service-launcher"))
     ) {
       return { text: message, moreInfoUrl: null };
     }

@@ -22,6 +22,7 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as ChildProcess from "effect/process/ChildProcess";
 
+import { PERSONAL_DISTRIBUTION } from "../downstream/config.ts";
 import { defaultDevMemoryLimitBytes, enforceDevMemoryLimit } from "./lib/dev-memory-limit.ts";
 import { acquireDevRunnerLock } from "./lib/dev-runner-lock.ts";
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
@@ -77,7 +78,7 @@ function backendLoopbackHost(host: string | undefined): string {
 }
 
 export const DEFAULT_T3_HOME = Effect.map(Effect.service(Path.Path), (path) =>
-  path.join(NodeOS.homedir(), ".t3"),
+  path.join(NodeOS.homedir(), PERSONAL_DISTRIBUTION.macos.stateHomeDirectoryName),
 );
 
 const MODE_ARGS = {

@@ -1828,7 +1828,8 @@ export type UpdatingTroubleshootingSection = (typeof UPDATING_TROUBLESHOOTING_SE
 
 /** Server update refusals link here as "More info". */
 export function updatingTroubleshootingUrl(section: UpdatingTroubleshootingSection): string {
-  return `https://github.com/pingdotgg/t3code/blob/main/docs/user/updating.md#${section}`;
+  // Tangent(FORK-DIST-001): recovery must name the personal service and home.
+  return `https://github.com/bpdev97/tangent/blob/main/docs/user/tangent-updating.md#${section}`;
 }
 
 export class ServerSelfUpdateError extends Schema.TaggedError<ServerSelfUpdateError>()(

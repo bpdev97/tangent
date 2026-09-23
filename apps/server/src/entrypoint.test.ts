@@ -112,7 +112,8 @@ describe("t3 CLI", () => {
       const baseDir = NodePath.join(dir, "t3-home");
       const stateDir = NodePath.join(baseDir, "userdata");
       const binDir = NodePath.join(dir, "bin");
-      const unitPath = NodePath.join(dir, ".config", "systemd", "user", "t3code.service");
+      // Tangent(FORK-DIST-001): doctor looks for the installed Tangent unit.
+      const unitPath = NodePath.join(dir, ".config", "systemd", "user", "tangent.service");
       const calls = NodePath.join(dir, "calls.log");
       for (const path of [stateDir, binDir, NodePath.dirname(unitPath)]) {
         NodeFS.mkdirSync(path, { recursive: true });
