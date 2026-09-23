@@ -1,0 +1,32 @@
+{
+  "upstream": {
+    "repository": "pingdotgg/t3code",
+    "branch": "main",
+    "requiredChecks": [
+      "Changes",
+      "Lint",
+      "Build",
+      "Test",
+      "Test Web 1",
+      "Test Web 2",
+      "Test Server 1",
+      "Test Server 2",
+      "Test Server 3",
+      "Test Server 4",
+      "Test Server 5",
+      "Test Server 6",
+      "Test Server 7",
+      "Test Server 8",
+      "Release Smoke",
+      "Rust",
+      "Mobile Native Static Analysis"
+    ]
+  },
+  "baseline": "ee860a633c51c19d4d3ad6cf4be7292b3e7ef4cc",
+  "features": {
+    "FORK-MAINT-001": "docs/fork/maintenance.md",
+    "FORK-DIST-001": "docs/fork/distribution.md",
+    "FORK-PUSH-001": "docs/fork/push-relay.md",
+    "FORK-READWIDTH-001": "docs/fork/reading-width.md"
+  }
+}
