@@ -4,6 +4,8 @@ import { msg } from "gt-react-native";
 
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
+import { PERSONAL_MOBILE_DISTRIBUTION } from "../../../../../downstream/mobile-config.ts";
+
 const MOBILE_PAIRING_URL_PARAM = "pairingUrl";
 const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "t3code:",
@@ -11,6 +13,9 @@ const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "t3code-preview:",
   "t3nitro:",
   "t3nitro-dev:",
+  `${PERSONAL_MOBILE_DISTRIBUTION.scheme}:`,
+  `${PERSONAL_MOBILE_DISTRIBUTION.developmentScheme}:`,
+  `${PERSONAL_MOBILE_DISTRIBUTION.previewScheme}:`,
 ]);
 
 function isIpLiteral(host: string): boolean {
