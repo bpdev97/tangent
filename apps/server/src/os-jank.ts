@@ -1,3 +1,4 @@
+import { PERSONAL_DISTRIBUTION } from "../../../downstream/config.ts"; // Tangent(FORK-DIST-001)
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   buildEnvironmentCaptureCommand,
@@ -332,7 +333,10 @@ export const expandHomePath = Effect.fn(function* (input: string) {
 export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
   const { join, resolve } = yield* Path.Path;
   if (!raw || raw.trim().length === 0) {
-    return join(yield* HostProcess.HomeDirectory, ".t3");
+    return join(
+      yield* HostProcess.HomeDirectory,
+      PERSONAL_DISTRIBUTION.macos.stateHomeDirectoryName,
+    );
   }
   return resolve(yield* expandHomePath(raw.trim()));
 });

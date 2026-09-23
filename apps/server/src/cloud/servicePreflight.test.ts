@@ -190,7 +190,9 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
   // The steps must back up and update the home the service serves, not the shell's default.
   it.effect.each([
-    ["a V1 server in the default home", ".t3", "state.sqlite"],
+    // Tangent(FORK-DIST-001): only the Tangent home may omit --base-dir.
+    ["a V1 server in the default home", ".bpdev-code", "state.sqlite"],
+    ["a V1 server in the upstream home", ".t3", "state.sqlite"],
     ["a V2 server in another home", "t3-work", "statev2.sqlite"],
   ] as const)("the steps for %s name its database and home", ([, directory, file]) =>
     Effect.gen(function* () {
@@ -204,7 +206,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
         {},
       ).pipe(Effect.provideService(HostProcess.HomeDirectory, home));
       const word = hostShellWord(yield* HostProcess.Platform, baseDir);
-      const option = directory === ".t3" ? "" : ` --base-dir ${word}`;
+      const option = directory === ".bpdev-code" ? "" : ` --base-dir ${word}`;
       expect(reason).toContain(`copy ${databasePath} and any -wal and -shm files`);
       expect(reason).toContain(`\`t3 update --yes${option}\``);
     }),

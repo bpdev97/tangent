@@ -1,0 +1,337 @@
+name: Tangent macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example 1.0.0"
+        required: true
+        type: string
+      digest:
+        description: "SHA-256 of the mini build for this exact main commit"
+        required: true
+        type: string
+      notes:
+        description: "Release notes in Markdown; GitHub generates them when empty"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-macos-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'bpdev97/tangent' && github.ref == 'refs/heads/main' && github.actor_id == '10634312' && github.triggering_actor == 'bpdev97'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - id: meta
+        env:
+          DIGEST: ${{ inputs.digest }}
+          DISPATCH_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          tags_file="$RUNNER_TEMP/personal-release-tags"
+          git tag --list 'personal-v*' > "$tags_file"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' >> "$tags_file"
+          version="$(node scripts/personal-release-version.ts "$DISPATCH_VERSION" "$(cat "$tags_file")")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=personal-v$version" >> "$GITHUB_OUTPUT"
+
+  cli-archives:
+    name: Server (${{ matrix.resource_key }})
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              runner: ubuntu-24.04,
+              platform: linux,
+              arch: x64,
+              target: x86_64-unknown-linux-gnu,
+              resource_key: linux-x64,
+            }
+          - {
+              runner: ubuntu-24.04-arm,
+              platform: linux,
+              arch: arm64,
+              target: aarch64-unknown-linux-gnu,
+              resource_key: linux-arm64,
+            }
+    steps:
+      # Follow upstream's archive checkout: vendored gitlinks and long paths are
+      # unnecessary for packaging and break checkout cleanup on release runners.
+      - name: Checkout
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - name: Install release dependencies
+        run: vp install --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Align package versions
+        run: node scripts/update-release-package-versions.ts "${{ needs.preflight.outputs.version }}"
+      - name: Build server and client
+        run: vp run --filter t3 build
+      # Setup Vite+ installs the exact engines.node version the native build requires.
+      - name: Build server executable
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+      - name: Build resource monitor
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target ${{ matrix.target }}
+      - name: Stage resource monitor
+        shell: bash
+        run: |
+          binary=t3-resource-monitor
+          target_dir="$RUNNER_TEMP/cli-resource-monitor/${{ matrix.resource_key }}"
+          mkdir -p "$target_dir"
+          cp "native/resource-monitor/target/${{ matrix.target }}/release/$binary" "$target_dir/"
+      - name: Package standalone server
+        shell: bash
+        run: |
+          node scripts/build-cli-archive.ts \
+            --platform "${{ matrix.platform }}" --arch "${{ matrix.arch }}" \
+            --version "${{ needs.preflight.outputs.version }}" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" --output-dir release-cli
+      - name: Smoke-test standalone server
+        shell: bash
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ needs.preflight.outputs.version }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli-${{ matrix.resource_key }}
+          path: release-cli/*
+          if-no-files-found: error
+
+  # Draft reads require push permission. Only this transfer step and the
+  # final release job need write access. Neither checks out or runs the payload.
+  transfer:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the exact bundle before loading signing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view --repo "$GITHUB_REPOSITORY" "mini-$GITHUB_SHA" --json isDraft,targetCommitish,author |
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and .author.login == "bpdev97"'
+          gh release download --repo "$GITHUB_REPOSITORY" "mini-$GITHUB_SHA" -p mini.tar -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          echo "$DIGEST  mini.tar" | shasum -a 256 -c -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mini-input
+          path: ${{ runner.temp }}/mini.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    name: Sign the mini build
+    needs: [preflight, transfer]
+    runs-on: macos-26-intel
+    timeout-minutes: 50
+    environment: personal-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mini-input
+          path: ${{ runner.temp }}/incoming
+      - name: Check signing input
+        env:
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          mv "$RUNNER_TEMP/incoming/mini.tar" "$RUNNER_TEMP/mini.tar"
+          cd "$RUNNER_TEMP"
+          echo "$DIGEST  mini.tar" | shasum -a 256 -c -
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install --ignore-scripts --frozen-lockfile --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - name: Import macOS signing certificate
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CSC_LINK" || -z "$CSC_KEY_PASSWORD" ]]; then
+            echo "Tangent macOS CLI signing requires CSC_LINK and CSC_KEY_PASSWORD." >&2
+            exit 1
+          fi
+          umask 077
+          keychain="$RUNNER_TEMP/t3-cli-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 16)"
+          echo "::add-mask::$keychain_password"
+          cert_path="$RUNNER_TEMP/t3-cli-signing.p12"
+          printf '%s' "$CSC_LINK" | base64 --decode > "$cert_path"
+          trap 'rm -f "$cert_path"' EXIT
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$cert_path" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          keychains=()
+          while IFS= read -r existing_keychain; do
+            keychains+=("$existing_keychain")
+          done < <(security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+          security list-keychains -d user -s "$keychain" "${keychains[@]}"
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)"
+          if [[ -z "$identity" ]]; then
+            echo "No Developer ID Application identity found in CSC_LINK." >&2
+            exit 1
+          fi
+          echo "T3CODE_CLI_MAC_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "macOS CLI signing enabled."
+
+      - name: Sign, notarize, staple and create installer and updater files
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export APPLE_API_KEY="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          printf '%s' "${NOTARY_KEY:?}" > "$APPLE_API_KEY"
+          unset NOTARY_KEY
+          bash scripts/tangent-sign.sh "$RELEASE_VERSION" "$RUNNER_TEMP/mini.tar"
+      - name: Remove temporary signing materials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/t3-cli-signing.p12"
+          if test -f "$RUNNER_TEMP/t3-cli-signing.keychain-db"; then
+            security delete-keychain "$RUNNER_TEMP/t3-cli-signing.keychain-db"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-mac
+          path: release-sign/*
+          if-no-files-found: error
+
+  release:
+    permissions:
+      actions: read
+      contents: write
+    needs: [preflight, cli-archives, sign]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-mac
+          path: release-publish
+      - name: Download standalone server archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: cli-*
+          path: release-publish
+          merge-multiple: false
+
+      - name: Verify release assets and write checksums
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          cd release-publish
+          for platform in linux-arm64 linux-x64; do
+            archive="tangent-server-$RELEASE_VERSION-$platform.tar.gz"
+            mv "cli-$platform/$archive" "$archive"
+            rmdir "cli-$platform"
+          done
+          test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 8
+          test -z "$(find . -mindepth 1 ! -type f -print -quit)"
+          for suffix in dmg dmg.blockmap zip zip.blockmap; do
+            test -s "tangent-$RELEASE_VERSION-arm64.$suffix"
+          done
+          test -s latest-mac.yml
+          for platform in darwin-arm64 linux-arm64 linux-x64; do
+            test -s "tangent-server-$RELEASE_VERSION-$platform.tar.gz"
+          done
+          shasum -a 256 tangent-server-*.tar.gz > SHA256SUMS
+
+      - name: Verify Linux CI for this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 32
+        run: |
+          while true; do
+            result="$(gh run list -R "$GITHUB_REPOSITORY" --workflow personal-ci.yml --commit "$GITHUB_SHA" --branch main --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else "waiting" end')"
+            case "$result" in
+              success) break ;;
+              waiting) sleep 30 ;;
+              *) echo "Tangent CI ended with $result"; exit 1 ;;
+            esac
+          done
+      - name: Upload draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          notes=(--generate-notes)
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+            notes=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          fi
+          gh release create "$RELEASE_TAG" release-publish/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Tangent v$RELEASE_VERSION" "${notes[@]}" --draft
+
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+      - name: Retire the private staging draft
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "mini-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,author |
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and .author.login == "bpdev97"'
+          gh release delete "mini-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --yes
