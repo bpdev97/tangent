@@ -154,6 +154,13 @@ function LocalSettingsRouteScreen() {
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
+        // Tangent(FORK-PUSH-001)
+        {
+          id: "SettingsNotifications",
+          icon: "bell.badge",
+          label: gt`Notifications`,
+          target: "SettingsNotifications",
+        },
       ]}
     />
   );

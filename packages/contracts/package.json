@@ -65,6 +65,7 @@
     "./pullRequest": "./src/pullRequest.ts",
     "./pullRequestReviewGuide": "./src/pullRequestReviewGuide.ts",
     "./readAloud": "./src/readAloud.ts",
+    "./personalPush": "./src/personalPush.ts",
     "./relay": "./src/relay.ts",
     "./relayClient": "./src/relayClient.ts",
     "./remoteAccess": "./src/remoteAccess.ts",

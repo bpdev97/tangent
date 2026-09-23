@@ -176,9 +176,10 @@ function AgentActivity(
   const summary = attentionSuffix || activeLabel;
 
   // Widget taps target the containing app, so its production scheme is safe in every build.
+  // Tangent(FORK-PUSH-001): the widget bundle needs the personal scheme inline.
   const rowDeepLink = (row: AgentActivityRowProps | undefined): string | null =>
     row && row.deepLink.startsWith("/") && !row.deepLink.startsWith("//")
-      ? `t3code://${row.deepLink.slice(1)}`
+      ? `bpdev-code://${row.deepLink.slice(1)}`
       : null;
   const deepLink = rowDeepLink(attentionRow ?? row0);
   const linkModifiers = deepLink ? [widgetURL(deepLink)] : [];
