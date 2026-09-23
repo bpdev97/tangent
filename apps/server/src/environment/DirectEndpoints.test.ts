@@ -18,7 +18,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
@@ -463,8 +463,19 @@ describe("DirectEndpoints over T3 Connect", () => {
       expect(yield* Queue.take(listened)).toEqual([]);
 
       // The listeners open with the link, before any device asks for an address.
-      yield* Queue.offer(tunnelWanted, true);
-      expect(yield* Queue.take(listened)).toEqual(["192.168.1.10", "100.101.102.103"]);
+      {
+        // Tangent(FORK-MAINT-001): the simulated Mac has no cloud metadata service,
+        // even when the Linux CI runner does. Keep the real loopback probe tests below.
+        using probe = vi
+          .spyOn(NodeNet.Socket.prototype, "connect")
+          .mockImplementationOnce(function (this: NodeNet.Socket) {
+            queueMicrotask(() => this.destroy());
+            return this;
+          });
+        yield* Queue.offer(tunnelWanted, true);
+        expect(yield* Queue.take(listened)).toEqual(["192.168.1.10", "100.101.102.103"]);
+        expect(probe).toHaveBeenCalledTimes(1);
+      }
       expect(yield* service.resolve()).toEqual([
         { kind: "lan", httpBaseUrl: "http://192.168.1.10:3773/" },
       ]);
