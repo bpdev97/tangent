@@ -1201,6 +1201,23 @@ const SETTINGS_SEARCH_ITEMS = [
       msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
     ],
   },
+  // Tangent(FORK-PUSH-001)
+  {
+    id: "personal-push-relay",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Personal relay copy stays outside upstream catalogs.
+    title: "Personal push relay",
+    to: "/settings/general",
+    scope: "environment",
+    searchTerms: ["notifications live activities apns ios tailnet password"],
+  },
+  {
+    id: "personal-push-quiet",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Personal relay copy stays outside upstream catalogs.
+    title: "Quiet phone after desktop activity",
+    to: "/settings/general",
+    scope: "environment",
+    searchTerms: ["notifications quiet silence mute phone desktop active away done finished"],
+  },
   {
     id: "open-source-licenses",
     title: msg("Open source licenses"),
