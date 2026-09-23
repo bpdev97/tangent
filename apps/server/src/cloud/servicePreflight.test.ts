@@ -36,7 +36,9 @@ it.each([1])("blocks legacy launcher protocol %i with exact recovery steps", (la
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toMatch(new RegExp(`\\b${launcherProtocol}\\b`));
   expect(reason).toMatch(new RegExp(`\\b${SERVICE_LAUNCHER_PROTOCOL}\\b`));
-  expect(reason).toContain("curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=9.8.7 sh");
+  expect(reason).toContain(
+    "curl -fsSL https://raw.githubusercontent.com/bpdev97/tangent/main/scripts/install.sh | T3CODE_VERSION=9.8.7 sh",
+  );
   expect(reason).toContain("~/.local/bin/t3 service install");
   expect(reason).toContain("t3 --version");
   expect(reason).toContain("which -a t3");
@@ -59,6 +61,26 @@ it.each([3, SERVICE_LAUNCHER_PROTOCOL])(
 
 const GiB = 1024 ** 3;
 const noMemory = { cacheBytes: 0, updateCommand: "t3 update --yes" };
+// Tangent(FORK-DIST-001): the recovery steps must address the running personal service.
+it.each([
+  ["darwin", "launchctl bootout gui/$(id -u)/com.bpdev97.tangent.service"],
+  ["linux", "systemctl --user stop tangent.service"],
+] as const)("blocks unsafe Tangent launchers on %s", (platform, stop) => {
+  const check = (runningLauncherVersion: string | null) =>
+    runServicePreflight({
+      databasePath: "/missing/state.sqlite",
+      launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+      trial: { ...noMemory, platform, runningLauncherVersion },
+    });
+  for (const version of [null, "0.2.31", "0.2.32-preview.20261216.1"]) {
+    expect(check(version)).toMatchObject({
+      status: "blocked",
+      reason: expect.stringContaining(stop),
+    });
+  }
+  expect(check("0.2.32").status).toBe("ready");
+});
+
 const timedOut = {
   id: "update-1",
   fromVersion: "0.1.16",
@@ -190,7 +212,9 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
   // The steps must back up and update the home the service serves, not the shell's default.
   it.effect.each([
-    ["a V1 server in the default home", ".t3", "state.sqlite"],
+    // Tangent(FORK-DIST-001): recovery must explicitly name either home.
+    ["a V1 server in the default home", ".bpdev-code", "state.sqlite"],
+    ["a V1 server in the upstream home", ".t3", "state.sqlite"],
     ["a V2 server in another home", "t3-work", "statev2.sqlite"],
   ] as const)("the steps for %s name its database and home", ([, directory, file]) =>
     Effect.gen(function* () {

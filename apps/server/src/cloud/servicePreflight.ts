@@ -15,7 +15,11 @@ import {
   LATEST_DEADLINE_BREAKING_MIGRATION_ID,
 } from "../persistence/Migrations.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { bootServiceUnitPath } from "./bootService.ts";
+import {
+  BOOT_SERVICE_LAUNCHD_LABEL,
+  BOOT_SERVICE_UNIT_FILE,
+  bootServiceUnitPath,
+} from "./bootService.ts";
 import {
   pinnedRuntimeCommand,
   PinnedRuntimeInstallError,
@@ -39,8 +43,8 @@ const PREFLIGHT_TIMEOUT = Duration.minutes(3);
 // Protocol-3 launchers from before this release roll back a trial that is not prepared
 // within 2 minutes; later ones allow 30.
 const FIRST_LAUNCHER_WITH_LONG_TRIAL_DEADLINE = "0.0.46-nightly.20261014.3105";
-// The first nightly whose rollback both snapshots the WAL and restores under a lock.
-const FIRST_LAUNCHER_WITH_SAFE_ROLLBACK = "0.1.17-nightly.20261217.6373";
+// Tangent(FORK-DIST-001): first personal tag with both the WAL snapshot and locked restore.
+const FIRST_LAUNCHER_WITH_SAFE_ROLLBACK = "0.2.32";
 // Previews share the nightlies' date and run number, but sort after every nightly.
 const rollsBackSafely = (version: string) =>
   isExactServiceVersion(version) &&
@@ -106,7 +110,7 @@ export function runServicePreflight(input: {
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but t3@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh\`.`,
+        `On the server machine, install this exact CLI: \`curl -fsSL https://raw.githubusercontent.com/bpdev97/tangent/main/scripts/install.sh | T3CODE_VERSION=${version} sh\`.`,
         `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
         "Updating the desktop app does not update this CLI, and `t3 service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),
@@ -131,10 +135,10 @@ export function runServicePreflight(input: {
         "Before stopping the service, disconnect all T3 Code SSH environments for this home. Keep them disconnected on every desktop until recovery is complete. Regular SSH terminals can stay open.",
         "On the server, if you started `__service-launcher` in the foreground, press Ctrl-C in its terminal. Otherwise,",
         trial.platform === "darwin"
-          ? "run `launchctl bootout gui/$(id -u)/com.t3tools.t3code.service`. Keep the plist."
+          ? `run \`launchctl bootout gui/$(id -u)/${BOOT_SERVICE_LAUNCHD_LABEL}\`. Keep the plist.`
           : trial.platform === "win32"
             ? `disable the \`${trial.windowsTask}\` task in Task Scheduler, then end it. Keep the task.`
-            : "run `systemctl --user stop t3code.service`. Keep the unit installed.",
+            : `run \`systemctl --user stop ${BOOT_SERVICE_UNIT_FILE}\`. Keep the unit installed.`,
         `Wait for the launcher and server to exit, then copy ${input.databasePath} and any -wal and -shm files beside it (this way makes no backup).`,
         `In a fresh ${trial.platform === "win32" ? "PowerShell window" : "terminal"} outside T3 Code, run \`${trial.updateCommand}\`.`,
         "With the updated CLI and the same `--base-dir`, check `t3 service status` and run `t3 service install` if stopped, disabled or missing.",

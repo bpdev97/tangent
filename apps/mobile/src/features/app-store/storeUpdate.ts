@@ -40,6 +40,8 @@ async function readStoreUpdate(): Promise<string | null> {
 }
 
 export function installStoreUpdateChecks(): () => void {
+  // Tangent(FORK-DIST-001): iOS updates come from TestFlight and the personal EAS channel.
+  if (storePlatform === "ios") return () => {};
   const check = createHourlyCheck(async () => {
     appAtomRegistry.set(storeUpdateAtom, await readStoreUpdate());
   });
