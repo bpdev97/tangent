@@ -81,6 +81,7 @@ import {
   McpServers,
 } from "./agentTools.ts";
 import { PersonalPushRelaySettings, PersonalPushRelaySettingsPatch } from "./personalPush.ts";
+import { TerminalPaletteSettings } from "./terminalPalette.ts";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;
@@ -1716,6 +1717,8 @@ export const ServerSettings = Schema.Struct({
   removeAgentCreditsOnMerge: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   // Tangent(FORK-PUSH-001): the password is stored in ServerSecretStore.
   personalPushRelay: PersonalPushRelaySettings,
+  // Tangent(FORK-TERMCOLOR-001): set by editing settings.json; no patch field.
+  terminalPalette: Schema.optionalKey(TerminalPaletteSettings),
   sourceControlWritingStyle: SourceControlWritingStyleSetting.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
