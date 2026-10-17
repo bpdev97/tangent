@@ -27,6 +27,7 @@
     "FORK-MAINT-001": "docs/fork/maintenance.md",
     "FORK-DIST-001": "docs/fork/distribution.md",
     "FORK-PUSH-001": "docs/fork/push-relay.md",
-    "FORK-READWIDTH-001": "docs/fork/reading-width.md"
+    "FORK-READWIDTH-001": "docs/fork/reading-width.md",
+    "FORK-TERMCOLOR-001": "docs/fork/terminal-colors.md"
   }
 }
