@@ -127,6 +127,7 @@
       },
       "locked": true
     },
+    "terminalPalette": { "value": { "dark": ["#101010"] }, "locked": true },
     "textGenerationModelSelection": {
       "value": {
         "instanceId": "codex",
