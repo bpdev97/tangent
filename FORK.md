@@ -42,12 +42,13 @@ rebased onto upstream rather than merging it, so each feature stays one commit.
 
 ## Features
 
-| ID                   | Why it exists                                                                                                        | Record                                      | Status |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------ |
-| `FORK-MAINT-001`     | Keeps the fork cheap and safe to sync: feature records, checks, the sync skill, agent guidance                       | [maintenance](docs/fork/maintenance.md)     | Active |
-| `FORK-DIST-001`      | Installs, updates, and stores state separately from the official app, and ships its own releases                     | [distribution](docs/fork/distribution.md)   | Active |
-| `FORK-PUSH-001`      | The personal build has no Clerk or managed relay; a self-hosted relay delivers iOS notifications and Live Activities | [push relay](docs/fork/push-relay.md)       | Active |
-| `FORK-READWIDTH-001` | Lines on the iPhone Duo and iPad ran about 150 characters; iOS threads use upstream's Android reading width          | [reading width](docs/fork/reading-width.md) | Active |
+| ID                   | Why it exists                                                                                                        | Record                                          | Status |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------ |
+| `FORK-MAINT-001`     | Keeps the fork cheap and safe to sync: feature records, checks, the sync skill, agent guidance                       | [maintenance](docs/fork/maintenance.md)         | Active |
+| `FORK-DIST-001`      | Installs, updates, and stores state separately from the official app, and ships its own releases                     | [distribution](docs/fork/distribution.md)       | Active |
+| `FORK-PUSH-001`      | The personal build has no Clerk or managed relay; a self-hosted relay delivers iOS notifications and Live Activities | [push relay](docs/fork/push-relay.md)           | Active |
+| `FORK-READWIDTH-001` | Lines on the iPhone Duo and iPad ran about 150 characters; iOS threads use upstream's Android reading width          | [reading width](docs/fork/reading-width.md)     | Active |
+| `FORK-TERMCOLOR-001` | Theme-matched ANSI colors and optional host overrides                                                                | [terminal colors](docs/fork/terminal-colors.md) | Active |
 
 ## Trial scope
 
