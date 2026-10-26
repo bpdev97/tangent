@@ -23,6 +23,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
+import { threadLaneContainerStyle } from "./tangent-reading-width"; // Tangent(FORK-READWIDTH-001)
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import {
   ThreadMarkdownVideo,
@@ -3719,7 +3720,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     fileShareSourceIdentifier,
     () => showToast(gt`Saved to Photos`),
   );
-  const horizontalPadding = splitLayout ? 20 : 16;
+  const upstreamHorizontalPadding = splitLayout ? 20 : 16;
+  const horizontalPadding = duoColumns ? 16 : upstreamHorizontalPadding; // Tangent(FORK-READWIDTH-001)
   const contentLeftInset = props.contentSideInsets?.left ?? 0;
   const contentRightInset = props.contentSideInsets?.right ?? 0;
   const usableViewportWidth = Math.max(0, viewportWidth - contentLeftInset - contentRightInset);
@@ -5481,6 +5483,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               paddingTop: FEED_PADDING_TOP,
               paddingLeft: contentHorizontalPadding + contentLeftInset,
               paddingRight: contentHorizontalPadding + contentRightInset,
+              // Tangent(FORK-READWIDTH-001)
+              ...threadLaneContainerStyle({
+                isIOS: Platform.OS === "ios",
+                maxWidth: props.contentMaxWidth,
+                minimumPadding: horizontalPadding,
+                leftInset: contentLeftInset,
+                rightInset: contentRightInset,
+              }),
             }}
           />
         </View>
