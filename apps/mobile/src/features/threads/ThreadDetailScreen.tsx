@@ -171,6 +171,7 @@ import {
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
+import { capThreadReadingWidth } from "./tangent-reading-width"; // Tangent(FORK-READWIDTH-001)
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
@@ -1479,12 +1480,13 @@ function ThreadDetailBody(
   );
   const layoutVariant = props.layoutVariant ?? "compact";
   const isSplitLayout = layoutVariant !== "compact";
-  const contentMaxWidth =
+  const upstreamContentMaxWidth =
     Platform.OS === "android"
       ? ANDROID_READING_MAX_WIDTH
       : isSplitLayout
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
+  const contentMaxWidth = capThreadReadingWidth(upstreamContentMaxWidth); // Tangent(FORK-READWIDTH-001)
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
