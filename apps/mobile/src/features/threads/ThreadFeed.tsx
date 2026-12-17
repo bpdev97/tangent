@@ -1,3 +1,4 @@
+import { useVoiceFeed } from "../voice-input/voiceTimeline"; // Tangent(FORK-LIVE-001)
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
@@ -3559,7 +3560,10 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
   return null;
 }
 
-export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+// Tangent(FORK-LIVE-001): include speech before timeline folding.
+export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
+  const feedWithSpeech = useVoiceFeed(input.feed, input.detailRef);
+  const props = feedWithSpeech === input.feed ? input : { ...input, feed: feedWithSpeech };
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();

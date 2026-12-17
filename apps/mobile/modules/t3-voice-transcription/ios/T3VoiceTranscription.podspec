@@ -8,6 +8,9 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = '*.swift'
+  # Tangent(FORK-LIVE-001): the system screen picker supplies one existing WebRTC sender.
+  s.dependency 'react-native-webrtc'
+  s.source_files = '*.{swift,m}'
+  s.weak_frameworks = 'ScreenCaptureKit'
   s.frameworks = 'AudioToolbox'
 end
