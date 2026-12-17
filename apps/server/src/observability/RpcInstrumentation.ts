@@ -116,6 +116,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverPrepareTriage]: "server",
   [WS_METHODS.serverGetUsageSummary]: "server",
   [WS_METHODS.serverRefreshUsageRates]: "server",
+  [WS_METHODS.tangentLiveKey]: "server", // Tangent(FORK-LIVE-001)
+  [WS_METHODS.tangentLive]: "server", // Tangent(FORK-LIVE-001)
   [WS_METHODS.serverSignalProcess]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.workflowsSubscribe]: "workflows",

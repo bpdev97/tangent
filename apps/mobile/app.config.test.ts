@@ -5,7 +5,11 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({
+    APP_VARIANT: process.env.APP_VARIANT,
+    T3CODE_IOS_PERSONAL_TEAM: process.env.T3CODE_IOS_PERSONAL_TEAM,
+    T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID: process.env.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID,
+  }),
 }));
 
 afterEach(() => {
@@ -35,6 +39,9 @@ it.each([
   async (value, iosIdentifier, androidIdentifier) => {
     const config = await loadConfig(value);
     expect(config.ios?.bundleIdentifier).toBe(iosIdentifier);
+    // Tangent(FORK-LIVE-001): the App Store profile cannot sign Screen Recording.
+    expect(config.ios?.entitlements?.["com.apple.developer.screen-recording"]).toBeUndefined();
+    expect(config.ios?.infoPlist?.UIBackgroundModes).toEqual(["audio"]);
     expect(config.android?.package).toBe(androidIdentifier);
     // Copied thread links open this app only while app.t3.codes lists it. It lists upstream's
     // Android app, which Tangent keeps; Tangent's iOS bundle is not listed, so links stay in Safari.
@@ -46,3 +53,11 @@ it.each([
     expect(assetLinks.map((link) => link.target.package_name)).toContain(androidIdentifier);
   },
 );
+
+it("does not advertise cross-app sharing on the limited personal team profile", async () => {
+  vi.stubEnv("T3CODE_IOS_PERSONAL_TEAM", "1");
+  vi.stubEnv("T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID", "com.example.tangent");
+  const { ios } = await loadConfig("development");
+  expect(ios?.entitlements?.["com.apple.developer.screen-recording"]).toBeUndefined();
+  expect(ios?.infoPlist?.UIBackgroundModes).toEqual(["audio"]);
+});

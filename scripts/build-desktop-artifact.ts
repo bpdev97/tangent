@@ -3006,12 +3006,13 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           "Commands you run in T3 Code may need to read and write your calendar events.",
         NSCalendarsWriteOnlyAccessUsageDescription:
           "Commands you run in T3 Code may need to add events to your calendars.",
+        // Tangent(FORK-LIVE-001) Explain optional call permissions alongside the existing uses.
         NSScreenCaptureUsageDescription:
-          "T3 Code captures the active window when you use the window capture shortcut.",
+          "Tangent shares a screen or window you select during a voice call and captures the active window with the capture shortcut.",
         NSCameraUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the camera.",
+          "Tangent can share your camera when you turn it on during a voice call. Terminals and coding agents can also request camera access.",
         NSMicrophoneUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the microphone.",
+          "Tangent uses your microphone for voice conversations and dictation. Terminals and coding agents can also request microphone access.",
         NSAppleEventsUsageDescription:
           "T3 Code lets commands run by terminals and coding agents control other apps.",
         NSSpeechRecognitionUsageDescription:
