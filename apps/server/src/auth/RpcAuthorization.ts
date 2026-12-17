@@ -146,6 +146,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetUsageSummary]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
+  [WS_METHODS.tangentLiveKey]: AuthProvidersManageScope, // Tangent(FORK-LIVE-001)
+  [WS_METHODS.tangentLive]: AuthOrchestrationOperateScope, // Tangent(FORK-LIVE-001)
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.serverReportClientError]: AuthOrchestrationReadScope,
@@ -360,6 +362,10 @@ const requiredScopesForRpcCall = (
         : AuthOrchestrationReadScope,
     ];
   }
+  if (method === WS_METHODS.tangentLiveKey)
+    return [AuthSettingsWriteScope, AuthProvidersManageScope]; // Tangent(FORK-LIVE-001)
+  if (method === WS_METHODS.tangentLive)
+    return [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.serverUpdateSettings) return requiredScopesForSettingsUpdate(payload);
   // These send the credential they are given to a URL the caller names, as a saved setting would.
   if (

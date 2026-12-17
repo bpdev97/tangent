@@ -63,6 +63,9 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+// Tangent(FORK-LIVE-001) Share the main session's display handler with Preview recordings.
+import { getDesktopOrigin } from "../electron/ElectronProtocol.ts";
+import { pickDisplay } from "./tangentDisplay.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
@@ -562,6 +565,7 @@ const isPreviewInputSignal = (value: unknown): value is PreviewInputSignal => {
 const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function* (
   artifactDirectory: string,
   pictureInPicturePreloadPath: string,
+  rendererOrigin: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
@@ -1843,6 +1847,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         }
         yield* Ref.set(mainWindowRef, Option.some(window));
         currentMainWindow = window;
+        if (hostPlatform === "darwin" && window.webContents.session) {
+          installDisplayMediaRequestHandler(window.webContents.session);
+        }
         frameCaptureWindowOpen = true;
         window.once("closed", () => {
           if (currentMainWindow !== window) return;
@@ -3555,7 +3562,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     session.setDisplayMediaRequestHandler((request, callback) => {
       const armed = pendingRecording;
       if (!armed) {
-        callback({});
+        if (hostPlatform === "darwin")
+          void pickDisplay(request, callback, currentMainWindow, rendererOrigin);
+        else callback({});
         return;
       }
       if (armed.webContents.isDestroyed()) {
@@ -4332,6 +4341,9 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const operations = yield* makeNativeOperations(
     environment.browserArtifactsDir,
     environment.path.join(environment.dirname, "preview-pip-preload.cjs"),
+    environment.isDevelopment && Option.isSome(environment.devServerUrl)
+      ? environment.devServerUrl.value.origin
+      : getDesktopOrigin(false),
   );
 
   return PreviewManager.of({

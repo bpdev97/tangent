@@ -3,6 +3,7 @@ import {
   OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadResult,
 } from "@t3tools/contracts/orchestrationV2";
+import { endVoiceCallTool } from "../../tangentCallTool.ts"; // Tangent(FORK-LIVE-001)
 import {
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -404,6 +405,7 @@ const EnvironmentUnlinkTool = Tool.make("t3_environment_unlink", {
 
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
+  endVoiceCallTool, // Tangent(FORK-LIVE-001)
   DelegateTaskTool,
   TaskStatusTool,
   TaskCancelTool,
