@@ -1,3 +1,5 @@
+import { ModelSelection } from "./modelSelection.ts"; // Tangent(FORK-LIVE-001)
+import { LiveKeyInput, LiveProvider } from "./tangentVoice.ts"; // Tangent(FORK-LIVE-001)
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -59,6 +61,7 @@ import {
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
+  RunId,
   TurnItemId,
 } from "./baseSchemas.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
@@ -700,6 +703,8 @@ export const WS_METHODS = {
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
   serverPrepareTriage: "server.prepareTriage",
+  tangentLiveKey: "tangent.liveKey", // Tangent(FORK-LIVE-001)
+  tangentLive: "tangent.live", // Tangent(FORK-LIVE-001)
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
@@ -1361,6 +1366,71 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates, {
   payload: Schema.Struct({}),
   success: UsagePricing,
+  error: EnvironmentAuthorizationError,
+});
+
+// Tangent(FORK-LIVE-001): validate voice setup and send requests through the existing thread service.
+const voiceNoteId = TrimmedNonEmptyString.check(Schema.isPattern(/^[a-z0-9_-]{1,256}$/i));
+const voiceNoteText = TrimmedNonEmptyString.check(Schema.isMaxLength(16000));
+const voiceNote = Schema.Struct({
+  id: voiceNoteId,
+  text: voiceNoteText,
+  role: Schema.optionalKey(Schema.Literals(["user", "assistant"])),
+  answer: Schema.optionalKey(Schema.String),
+  updatedAt: Schema.String,
+  createdAt: Schema.optionalKey(Schema.String),
+});
+export const TangentLiveInput = Schema.Struct({
+  threadId: ThreadId,
+  action: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("connect"),
+      provider: Schema.optionalKey(LiveProvider),
+      draft: Schema.optionalKey(Schema.Boolean),
+      context: Schema.optionalKey(Schema.Boolean),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("send"),
+      modelSelection: Schema.optionalKey(ModelSelection),
+      route: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
+      id: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+      text: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)),
+      client: Schema.Literals(["web", "mobile"]),
+    }),
+    Schema.Struct({ kind: Schema.Literal("notes") }),
+    Schema.Struct({
+      kind: Schema.Literal("transcript"),
+      id: voiceNoteId,
+      role: Schema.Literals(["user", "assistant"]),
+      text: voiceNoteText,
+      createdAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)),
+    }),
+    Schema.Struct({ kind: Schema.Literal("wait"), runId: RunId }),
+  ]),
+});
+export type TangentLiveInput = typeof TangentLiveInput.Type;
+export const TangentLiveResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("blocked") }),
+  Schema.Struct({ kind: Schema.Literal("connected"), context: Schema.optionalKey(Schema.String) }),
+  Schema.Struct({ kind: Schema.Literal("notes"), notes: Schema.Array(voiceNote) }),
+  Schema.Struct({
+    kind: Schema.Literal("sent"),
+    runId: RunId,
+    queued: Schema.optionalKey(Schema.Boolean),
+  }),
+  Schema.Struct({ kind: Schema.Literal("waiting") }),
+  Schema.Struct({ kind: Schema.Literal("reply"), text: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("error"), message: Schema.String }),
+]);
+export type TangentLiveResult = typeof TangentLiveResult.Type;
+const TangentLiveKeyRpc = Rpc.make(WS_METHODS.tangentLiveKey, {
+  payload: LiveKeyInput,
+  success: Schema.Literals(["configured", "missing", "invalid", "error"]),
+  error: EnvironmentAuthorizationError,
+});
+const TangentLiveRpc = Rpc.make(WS_METHODS.tangentLive, {
+  payload: TangentLiveInput,
+  success: TangentLiveResult,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2869,6 +2939,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  TangentLiveKeyRpc,
+  TangentLiveRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,

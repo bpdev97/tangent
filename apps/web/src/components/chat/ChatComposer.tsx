@@ -191,6 +191,7 @@ import {
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
+import { TangentVoice } from "./TangentVoice"; // Tangent(FORK-LIVE-001)
 import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import {
@@ -513,6 +514,8 @@ export interface ChatComposerProps {
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
   readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
+  // Tangent(FORK-LIVE-001): a standalone voice chat needs an existing workspace.
+  voiceNeedsWorktree?: boolean;
   projectSelectionRequired: boolean;
 
   phase: SessionPhase;
@@ -742,6 +745,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadRuns,
     readPromptHistory,
     forceExpandedOnMobile,
+    voiceNeedsWorktree,
     projectSelectionRequired,
     phase,
     canInterrupt,
@@ -1392,6 +1396,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hasSoftwareKeyboard = useHasSoftwareKeyboard();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
+  const [voiceDock, setVoiceDock] = useState<HTMLDivElement | null>(null); // Tangent(FORK-LIVE-001)
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
@@ -2499,35 +2504,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
-      <>
-        <ComposerSpeechNotice
-          state={speechInput.state}
-          download={speechDownload}
-          disabled={
-            dictationDisabled ||
-            (!speechInput.available && speechInput.state.errorAction !== "settings")
-          }
-          onStart={() => void speechInput.start()}
-          onCancel={() => speechInput.cancel()}
-          onCancelDownload={() => void speechInput.setup.cancelDownload()}
-          onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-        />
-        {showMic ? (
-          <ComposerSpeechControls
-            floatingStatus
-            download={speechDownload}
-            state={speechInput.state}
-            shortcutLabel={dictationShortcutLabel}
-            rawAudio={speechInput.rawAudio}
-            disabled={dictationDisabled || speechInput.busyElsewhere}
-            onStart={() => void speechInput.start()}
-            onPrewarm={speechInput.prewarm}
-            onStop={() => void speechInput.stop()}
-            onCancel={() => speechInput.cancel()}
-            onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-          />
-        ) : null}
-      </>
+      <ComposerSpeechNotice
+        state={speechInput.state}
+        download={speechDownload}
+        disabled={
+          dictationDisabled ||
+          (!speechInput.available && speechInput.state.errorAction !== "settings")
+        }
+        onStart={() => void speechInput.start()}
+        onCancel={() => speechInput.cancel()}
+        onCancelDownload={() => void speechInput.setup.cancelDownload()}
+        onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+      />
     ) : null;
 
   const resolveActiveComposerTrigger = (): {
@@ -4957,6 +4945,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerSurfaceClassName,
             )}
           >
+            {/* Tangent(FORK-LIVE-001): thread voice controls above the prompt. */}
+            <div ref={setVoiceDock} />
             {showCollapsedMobilePromptRow ? (
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button
@@ -5314,6 +5304,55 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
+                  {/* Tangent(FORK-LIVE-001): keep the call mounted when Send becomes Stop. */}
+                  <TangentVoice
+                    dock={voiceDock}
+                    modelSelection={selectedModelSelection}
+                    key={`live:${environmentId}:${activeThreadId}:${hiddenThread}`}
+                    environmentId={environmentId}
+                    threadId={activeThreadId}
+                    draft={
+                      typeof composerDraftTarget === "string" && activeThread && activeProjectId
+                        ? {
+                            id: composerDraftTarget,
+                            projectId: activeProjectId,
+                            modelSelection: selectedModelSelection,
+                            runtimeMode,
+                            branch: activeThread.branch,
+                            worktreePath: activeThread.worktreePath,
+                          }
+                        : null
+                    }
+                    enabled={
+                      (typeof composerDraftTarget !== "string" ||
+                        (!voiceNeedsWorktree &&
+                          !multipleModelSelections?.length &&
+                          !isSendDisabled &&
+                          !isSendBusy &&
+                          !!activeProjectId)) &&
+                      !hiddenThread &&
+                      !dictationDisabled &&
+                      !speechInput.busyElsewhere &&
+                      speechInput.state.phase === "idle" &&
+                      !speechDownload
+                    }
+                  >
+                    {showMic ? (
+                      <ComposerSpeechControls
+                        floatingStatus
+                        download={speechDownload}
+                        state={speechInput.state}
+                        shortcutLabel={dictationShortcutLabel}
+                        rawAudio={speechInput.rawAudio}
+                        disabled={dictationDisabled || speechInput.busyElsewhere}
+                        onStart={() => void speechInput.start()}
+                        onPrewarm={speechInput.prewarm}
+                        onStop={() => void speechInput.stop()}
+                        onCancel={() => speechInput.cancel()}
+                        onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+                      />
+                    ) : null}
+                  </TangentVoice>
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
