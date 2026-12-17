@@ -698,6 +698,16 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
   },
   {
+    // Tangent(FORK-LIVE-001)
+    id: "tangent-live-voice",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Personal Live copy stays outside upstream catalogs.
+    title: "Voice calls",
+    to: "/settings/voice",
+    searchTerms: [
+      "conversation OpenAI GPT Live API key preview voice timing standby pace reply wake sensitivity acknowledgment speak typed messages test speaker audio video camera screen window share WebRTC captions",
+    ],
+  },
+  {
     id: "voice-transcription-destination",
     title: msg("Transcribe with"),
     to: "/settings/voice",

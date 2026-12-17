@@ -166,6 +166,7 @@ function VoiceActionButton(props: {
   readonly icon: AppSymbolName;
   readonly loading?: boolean;
   readonly onPress: () => void;
+  readonly onHold?: (() => void) | undefined;
   readonly onCancel?: (() => void) | undefined;
 }) {
   const { scale } = useAndroidControlSizing();
@@ -184,12 +185,19 @@ function VoiceActionButton(props: {
         !props.disabled && "active:opacity-70",
       )}
       accessibilityActions={
-        props.onCancel ? [{ name: "cancel", label: gt`Cancel dictation` }] : undefined
+        props.onCancel
+          ? [{ name: "cancel", label: gt`Cancel dictation` }]
+          : props.onHold && !props.disabled
+            ? // oxlint-disable-next-line t3code/no-untranslated-copy -- Tangent(FORK-LIVE-001) personal call action
+              [{ name: "call", label: "Start voice call" }]
+            : undefined
       }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "cancel") props.onCancel?.();
+        if (event.nativeEvent.actionName === "call" && !props.disabled) props.onHold?.();
       }}
-      onLongPress={props.onCancel}
+      // Tangent(FORK-LIVE-001) Preserve the recording cancel gesture.
+      onLongPress={props.onCancel ?? props.onHold}
       disabled={props.disabled && !loading}
       onTouchStart={() => {
         touchIcon.current = props.disabled ? null : props.icon;
@@ -285,6 +293,7 @@ export function ComposerDictationButton(props: {
   readonly rawAudio?: boolean;
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
+  readonly onLive?: (() => void) | undefined;
   readonly onStart: () => void;
   readonly onStop: () => void;
   readonly onCancel: () => void;
@@ -293,14 +302,17 @@ export function ComposerDictationButton(props: {
   const navigation = useNavigation();
   const phase = props.state.phase;
   if (!props.isAvailable) {
-    if (phase !== "error" || props.state.errorCode === "no-speech") return null;
+    // Tangent(FORK-LIVE-001): a call works even without an installed dictation model.
+    if (!props.onLive && (phase !== "error" || props.state.errorCode === "no-speech")) return null;
     const closeInspectorSheet = use(InspectorSheetContext);
     const openVoice = () => navigation.navigate("SettingsVoice");
     return (
       <VoiceActionButton
         size={props.size}
         accessibilityLabel={gt`Voice`}
-        icon="gearshape"
+        icon={props.onLive ? "mic" : "gearshape"}
+        onHold={props.onLive}
+        disabled={!!props.onLive && props.disabled === true}
         onPress={closeInspectorSheet ? () => closeInspectorSheet(openVoice) : openVoice}
       />
     );
@@ -328,6 +340,7 @@ export function ComposerDictationButton(props: {
       icon={recording ? "stop.fill" : "mic"}
       loading={busy}
       onCancel={busy || recording ? props.onCancel : undefined}
+      onHold={!busy && !recording && !openSettings ? props.onLive : undefined}
       onPress={
         recording
           ? props.onStop

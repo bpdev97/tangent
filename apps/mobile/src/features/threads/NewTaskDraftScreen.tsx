@@ -1087,6 +1087,18 @@ export function NewTaskDraftScreen(props: {
           <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
         }
         draftMode={{
+          // Tangent(FORK-LIVE-001): reuse the same route and composer when the first utterance lands.
+          onVoiceCreated:
+            !startsNewWorktree && !setupBlockReason && !isComposerInteractionLocked
+              ? () => {
+                  promptInputRef.current?.blur();
+                  navigation.dispatch(
+                    CommonActions.setParams(
+                      submittedThreadParams(String(thread.environmentId), String(thread.id)),
+                    ),
+                  );
+                }
+              : undefined,
           content: heroViewport,
           controls: draftControls,
           editorRef: promptInputRef,

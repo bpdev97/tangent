@@ -1,3 +1,4 @@
+import { LiveTuning } from "./tangentVoice.ts"; // Tangent(FORK-LIVE-001)
 import { ReadAloudPreference } from "./readAloud.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
@@ -636,6 +637,12 @@ export const ClientSettingsSchema = Schema.Struct({
   voiceMicrophones: Schema.Array(VoiceMicrophoneEntry).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
+  // Tangent(FORK-LIVE-001): device preferences only. Provider credentials stay on the host.
+  tangentVoiceHosts: Schema.optionalKey(Schema.Array(Schema.String)),
+  tangentLiveTuning: Schema.optionalKey(LiveTuning),
+  tangentLiveVoice: Schema.optionalKey(Schema.String),
+  tangentLiveEnabled: Schema.optionalKey(Schema.Boolean),
+  tangentSpeakTyped: Schema.optionalKey(Schema.Boolean),
   voiceShortcutMode: VoiceShortcutMode.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   readAloud: ReadAloudPreference,
   speechLanguage: SpeechLanguage.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),

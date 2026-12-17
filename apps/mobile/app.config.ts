@@ -235,8 +235,11 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
+// Tangent(FORK-LIVE-001) The call asks for camera access only on an explicit share.
 const microphonePermission =
-  "Allow T3 Code to use your microphone for voice input and video recording.";
+  "Allow Tangent to use your microphone for voice conversations, dictation and video recording.";
+const cameraPermission =
+  "Allow Tangent to share your camera when you choose to during a voice call, scan pairing codes and capture attachments.";
 
 const config: ExpoConfig = {
   name: variant.appName,
@@ -420,8 +423,7 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission:
-          "Allow T3 Code to use your camera to scan pairing QR codes and capture photos and videos to attach.",
+        cameraPermission,
         microphonePermission,
         barcodeScannerEnabled: true,
         recordAudioAndroid: true,
@@ -430,6 +432,7 @@ const config: ExpoConfig = {
     [
       "expo-image-picker",
       {
+        cameraPermission,
         photosPermission: false,
         // `false` makes this plugin add RECORD_AUDIO to blockedPermissions, breaking Android dictation.
         microphonePermission,
