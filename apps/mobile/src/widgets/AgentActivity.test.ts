@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Native SwiftUI and WidgetKit cannot load in the Node layout test.
 vi.mock("@expo/ui/swift-ui", () => ({
+  Button: "Button",
   HStack: "HStack",
   Image: "Image",
   Link: "Link",
@@ -16,6 +17,10 @@ vi.mock("@expo/ui/swift-ui", () => ({
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
   accessibilityElement: (value: unknown) => value,
   accessibilityLabel: (value: unknown) => value,
+  background: (value: unknown) => value,
+  buttonStyle: (value: unknown) => value,
+  clipShape: (value: unknown) => value,
+  monospacedDigit: () => "monospacedDigit",
   activityBackgroundTint: (value: unknown) => value,
   font: (value: unknown) => value,
   foregroundStyle: (value: unknown) => value,
@@ -34,6 +39,7 @@ vi.mock("expo-widgets", () => ({
 }));
 
 import type { LiveActivityLayout } from "expo-widgets";
+import VoiceWidget from "./TangentVoiceActivity";
 import AgentActivityWidget, {
   type AgentActivityProps,
   type AgentActivityRowProps,
@@ -140,4 +146,29 @@ describe("AgentActivity widget layout", () => {
       ),
     ).not.toMatch(/widgetURL|destination/);
   });
+});
+
+// Tangent(FORK-LIVE-001): CarPlay disables interactive elements in the small presentation.
+it("keeps the voice controls on iPhone and shows the same call status in CarPlay", () => {
+  const { layout } = VoiceWidget as unknown as {
+    layout: (
+      props: { title: string; muted: boolean; startedAt: number },
+      env: typeof environment,
+    ) => LiveActivityLayout;
+  };
+  const call = { title: "Release checklist", muted: true, startedAt: 1000 };
+  const muted = layout(call, environment);
+  const small = JSON.stringify(muted.bannerSmall);
+  expect(small).toContain(call.title);
+  expect(small).toContain("Muted");
+  expect(small).not.toContain("Button");
+  for (const surface of [muted.banner, muted.expandedBottom]) {
+    const row = JSON.stringify(surface);
+    expect(row).toContain(call.title);
+    expect(row).toContain('"target":"unmute"');
+    expect(row).toContain('"target":"hang-up"');
+  }
+  expect(JSON.stringify(layout({ ...call, muted: false }, environment).banner)).toContain(
+    '"target":"mute"',
+  );
 });

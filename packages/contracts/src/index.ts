@@ -84,3 +84,4 @@ export * from "./settingsSecretValue.ts";
 export * from "./clientRpcPermissions.ts";
 
 export * from "./readAloud.ts";
+export * from "./tangentVoice.ts"; // Tangent(FORK-LIVE-001)
