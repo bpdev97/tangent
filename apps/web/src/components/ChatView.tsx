@@ -4490,6 +4490,12 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                // Tangent(FORK-LIVE-001): never silently launch in the checkout when a new worktree was requested.
+                                voiceNeedsWorktree={
+                                  isLocalDraftThread &&
+                                  envMode === "worktree" &&
+                                  !activeThread?.worktreePath
+                                }
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}

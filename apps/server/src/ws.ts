@@ -1,3 +1,4 @@
+import { liveKeySettings } from "./tangentLiveKeys.ts"; // Tangent(FORK-LIVE-001)
 import {
   AgentToolsListError,
   GitCommandError,
@@ -347,6 +348,7 @@ import {
   SOCKET_FRAME_PARTS_QUERY_PARAM,
   splitLargeSocketFrames,
 } from "@t3tools/shared/socketFrameParts";
+import { handleLive } from "./tangentLive.ts"; // Tangent(FORK-LIVE-001)
 import * as PersonalPushRelay from "./personalPush/PersonalPushRelayClient.ts";
 import { isTelemetryIdHash } from "@t3tools/shared/telemetryId";
 import {
@@ -4387,6 +4389,9 @@ const layerWsRpc = (
           [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
           [WS_METHODS.serverListTextGeneratorModels]: (input) => textGenerators.listModels(input),
           [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),
+          [WS_METHODS.tangentLiveKey]: (input) => liveKeySettings(config.baseDir, input), // Tangent(FORK-LIVE-001)
+          [WS_METHODS.tangentLive]: (input) =>
+            handleLive(input, threadManagement, config.baseDir, sql), // Tangent(FORK-LIVE-001)
           [WS_METHODS.serverSignalProcess]: (input) => processDiagnostics.signal(input),
           [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,
           [WS_METHODS.cloudInstallRelayClient]: (_input) =>

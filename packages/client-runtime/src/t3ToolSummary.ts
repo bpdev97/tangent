@@ -1252,6 +1252,13 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "voice-end": // Tangent(FORK-LIVE-001)
+      label = !done
+        ? "Ending voice call"
+        : selected.some((call) => call.output?.requested)
+          ? "Requested hang-up"
+          : "No matching voice call";
+      break;
     case "background-wait": {
       const count = selected.length;
       label = done

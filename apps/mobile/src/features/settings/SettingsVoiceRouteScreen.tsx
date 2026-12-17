@@ -1,3 +1,4 @@
+import { TangentLiveSettings } from "./TangentLiveSettings"; // Tangent(FORK-LIVE-001)
 import { ReadAloudSection } from "./ReadAloudSection";
 import { type M, msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -282,6 +283,7 @@ export function SettingsVoiceRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        {Platform.OS === "ios" && <TangentLiveSettings />}
         <SettingsSection>
           <SettingsSwitchRow
             label={gt`Enable dictation`}
