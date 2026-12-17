@@ -72,6 +72,11 @@ describe("remote", () => {
     expect(appLink.startsWith("t3code://pair?")).toBe(true);
     expect(readPairingAppLink(appLink)).toBe(pairingUrl);
     expect(readPairingAppLink(appLink.replace("t3code:", "t3code-dev:"))).toBe(pairingUrl);
+    // Tangent(FORK-LIVE-001)
+    for (const scheme of ["bpdev-code", "bpdev-code-trial", "bpdev-code-trial-dev"]) {
+      expect(readPairingAppLink(appLink.replace("t3code:", scheme + ":"))).toBe(pairingUrl);
+    }
+    expect(readPairingAppLink(appLink.replace("t3code:", "bpdev-code-other:"))).toBeNull();
     expect(readPairingAppLink("t3code://pair")).toBeNull();
     expect(readPairingAppLink(appLink.replace("//pair?", "//pair/other?"))).toBeNull();
     expect(

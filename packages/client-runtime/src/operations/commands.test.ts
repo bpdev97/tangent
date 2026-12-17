@@ -57,6 +57,7 @@ import { v2Now, v2Projection, v2ThreadId } from "../state/orchestrationV2TestFix
 import { isAtomCommandOutcomeUnknown } from "../state/runtime.ts";
 import {
   confirmSideChatTurn,
+  createThread,
   forkSideChat,
   interruptThreadTurn,
   promoteQueuedRun,
@@ -261,6 +262,32 @@ describe("V2 environment commands", () => {
           checkpointId,
         },
       ]);
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
+  // Tangent(FORK-LIVE-001)
+  it.effect("creates a voice draft at its reserved ID without launching a turn", () =>
+    Effect.gen(function* () {
+      const commands: OrchestrationV2Command[] = [];
+      const launches: OrchestrationV2ThreadLaunchInput[] = [];
+      const supervisor = yield* makeSupervisor({ commands, projects: [], launches });
+      const draft = {
+        commandId: CommandId.make("voice-draft"),
+        threadId: v2ThreadId,
+        creationSource: "mobile",
+        projectId: ProjectId.make("voice-project"),
+        title: "Voice chat",
+        modelSelection: v2Projection.thread.modelSelection,
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        branch: "feature",
+        worktreePath: "/workspace/project-worktrees/feature",
+      } as const;
+      yield* createThread(draft).pipe(
+        Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+      );
+      expect(commands).toEqual([{ type: "thread.create", createdBy: "user", ...draft }]);
+      expect(launches).toEqual([]);
     }).pipe(Effect.provide(layerTestRandom)),
   );
 
