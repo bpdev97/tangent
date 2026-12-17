@@ -148,6 +148,7 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
+import { useVoiceRows } from "./useVoiceRows"; // Tangent(FORK-LIVE-001)
 import { UserMessageRow } from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
@@ -793,7 +794,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  // Tangent(FORK-LIVE-001): merge after turn folding. Decisions start no runs.
+  const stableRows = useStableRows(rawRows, listIdentityKey);
+  const rows = useVoiceRows(
+    stableRows,
+    canOperateThread ? citationThreadRef : null,
+    historyControls?.hasMoreHistory ?? false,
+  );
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&

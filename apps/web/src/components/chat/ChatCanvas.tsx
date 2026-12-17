@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { ChatCanvasContext, ChatCanvasTimelineContext } from "./ChatCanvasContext";
+import { VoicePreviewSlot, useVoicePreviewLayout } from "./VoiceVideoPreview"; // Tangent(FORK-LIVE-001)
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
 import {
   resolveCardLaneAnchor,
@@ -57,7 +58,7 @@ function measureTransitionWidths(element: HTMLElement, transitions: CSSTransitio
 export function ChatCanvas({
   store,
   threadRef,
-  preview,
+  preview: browserPreview,
   composerOverlayElement,
   detailsCardTopInset = 0,
   rightPanelOpen,
@@ -74,6 +75,7 @@ export function ChatCanvas({
   composerOverlayElement: HTMLElement | null;
   detailsCardTopInset?: number;
 }) {
+  const { preview, register, player } = useVoicePreviewLayout(browserPreview); // Tangent(FORK-LIVE-001)
   const elementRef = useRef<HTMLDivElement | null>(null);
   const widthProbeRef = useRef<HTMLDivElement | null>(null);
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);
@@ -249,7 +251,10 @@ export function ChatCanvas({
           aria-hidden
           className="pointer-events-none invisible absolute h-0 w-(--thread-details-panel-width)"
         />
-        <ChatCanvasTimelineContext value={timelineContext}>{children}</ChatCanvasTimelineContext>
+        <ChatCanvasTimelineContext value={timelineContext}>
+          <VoicePreviewSlot value={register}>{children}</VoicePreviewSlot>
+        </ChatCanvasTimelineContext>
+        {player}
       </div>
     </ChatCanvasContext>
   );

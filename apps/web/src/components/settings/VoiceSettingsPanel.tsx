@@ -1,3 +1,4 @@
+import { TangentLiveSettings } from "./TangentLiveSettings"; // Tangent(FORK-LIVE-001)
 import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -1562,6 +1563,7 @@ export function VoiceSettingsPanel() {
         "speech-correction-word": cleanupEnabled ? undefined : "speech-post-processing",
       }}
     >
+      <TangentLiveSettings />
       <SettingsSection id="voice-transcription" title={gt`Transcription`}>
         <SettingsRow
           {...setting("voice-transcription-destination")}

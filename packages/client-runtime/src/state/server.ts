@@ -2083,6 +2083,15 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId }) => environmentId,
       },
     }),
+    // Tangent(FORK-LIVE-001)
+    tangentLiveKey: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:tangent:live-key",
+      tag: WS_METHODS.tangentLiveKey,
+    }),
+    tangentLive: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:tangent:live",
+      tag: WS_METHODS.tangentLive,
+    }),
     signalProcess: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:signal-process",
       tag: WS_METHODS.serverSignalProcess,

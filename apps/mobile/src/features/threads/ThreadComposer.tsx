@@ -142,11 +142,11 @@ import { useComposerCommandMenu } from "./use-composer-command-menu";
 import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
-  ComposerDictationButton,
   ComposerDictationError,
   ComposerDictationLevelPill,
 } from "../voice-input/ComposerDictationControl";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
+import { TangentVoice } from "../voice-input/TangentVoice"; // Tangent(FORK-LIVE-001)
 import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
@@ -166,6 +166,8 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
+  // Tangent(FORK-LIVE-001)
+  readonly onVoiceCreated?: (() => void) | undefined;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
@@ -1285,7 +1287,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {compactControl}
                   {modelControl}
                 </Animated.View>
-                <ComposerDictationButton
+                <TangentVoice
+                  key={composerOwnerKey}
+                  environmentId={props.environmentId}
+                  threadId={props.selectedThread.id}
+                  draft={
+                    props.isDraft && props.onVoiceCreated
+                      ? { thread: props.selectedThread, open: props.onVoiceCreated }
+                      : undefined
+                  }
+                  enabled={
+                    (!props.isDraft || !!props.onVoiceCreated) &&
+                    props.canOperateThread &&
+                    props.connectionState === "connected"
+                  }
                   size={usesLargeControls ? "large" : "regular"}
                   state={voiceInput.state}
                   statusLabel={voicePresentation.statusLabel}

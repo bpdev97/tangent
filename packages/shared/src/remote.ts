@@ -6,7 +6,8 @@ const PAIRING_TOKEN_PARAM = "token";
 const HOSTED_PAIRING_HOST_PARAM = "host";
 const HOSTED_PAIRING_LABEL_PARAM = "label";
 const PAIRING_APP_LINK_PARAM = "pairingUrl";
-const APP_LINK_PROTOCOL = /^t3code(?:-[a-z]+)?:$/;
+// Tangent(FORK-LIVE-001) Accept a pairing link from any installed Tangent channel.
+const APP_LINK_PROTOCOL = /^(?:t3code(?:-[a-z]+)?|bpdev-code(?:-trial)?(?:-dev)?):$/;
 const SUPPORTED_REMOTE_BACKEND_PROTOCOLS = new Set(["http:", "https:", "ws:", "wss:"]);
 
 export const readHashParams = (url: URL): URLSearchParams =>

@@ -166,6 +166,7 @@ function VoiceActionButton(props: {
   readonly icon: AppSymbolName;
   readonly loading?: boolean;
   readonly onPress: () => void;
+  readonly onHold?: (() => void) | undefined;
   readonly onCancel?: (() => void) | undefined;
 }) {
   const { scale } = useAndroidControlSizing();
@@ -189,7 +190,8 @@ function VoiceActionButton(props: {
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "cancel") props.onCancel?.();
       }}
-      onLongPress={props.onCancel}
+      // Tangent(FORK-LIVE-001) Preserve the recording cancel gesture.
+      onLongPress={props.onCancel ?? props.onHold}
       disabled={props.disabled && !loading}
       onTouchStart={() => {
         touchIcon.current = props.disabled ? null : props.icon;
@@ -285,6 +287,7 @@ export function ComposerDictationButton(props: {
   readonly rawAudio?: boolean;
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
+  readonly onLive?: (() => void) | undefined;
   readonly onStart: () => void;
   readonly onStop: () => void;
   readonly onCancel: () => void;
@@ -328,6 +331,7 @@ export function ComposerDictationButton(props: {
       icon={recording ? "stop.fill" : "mic"}
       loading={busy}
       onCancel={busy || recording ? props.onCancel : undefined}
+      onHold={!busy && !recording && !openSettings ? props.onLive : undefined}
       onPress={
         recording
           ? props.onStop
