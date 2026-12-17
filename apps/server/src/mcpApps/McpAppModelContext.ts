@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { modelVoiceRows, voiceContextText } from "../tangentVoiceRows.ts";
 
 export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024;
 
@@ -59,43 +60,14 @@ export const forProvider = Effect.fn("McpAppModelContext.forProvider")(function*
     // tool names are free text that would break the tag Codex wraps
     // the context in.
     key: `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
-    text: entry.text,
+    // Tangent(FORK-LIVE-001): keep speaker attribution even for native app context.
+    text: voiceContextText(entry),
     updatedAt: entry.updatedAt,
   }));
 });
 
-export const layer = Layer.effect(
-  McpAppModelContext,
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const fail = (cause: unknown) => new McpAppModelContextError({ cause });
-
-    const set = Effect.fn("McpAppModelContext.set")(function* (input: {
-      readonly threadId: ThreadId;
-      readonly itemId: TurnItemId;
-      readonly server: string;
-      readonly tool: string;
-      readonly text: string;
-    }) {
-      if (input.text.trim() === "") {
-        yield* sql`
-          DELETE FROM mcp_app_model_context
-          WHERE thread_id = ${input.threadId} AND item_id = ${input.itemId}
-        `.pipe(Effect.mapError(fail));
-        return;
-      }
-      const updatedAt = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`
-        INSERT INTO mcp_app_model_context (thread_id, item_id, server, tool, text, updated_at)
-        VALUES (${input.threadId}, ${input.itemId}, ${input.server}, ${input.tool}, ${input.text}, ${updatedAt})
-        ON CONFLICT(thread_id, item_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at
-      `.pipe(Effect.mapError(fail));
-    });
-
-    const forThread = Effect.fn("McpAppModelContext.forThread")(function* (threadId: ThreadId) {
-      // Match by id across fork lineage; later source rollbacks leave the fork's copy intact,
-      // while a started, not rolled back, non-scheduled /clear (freshContext) run on this thread clears older notes.
-      return yield* sql<McpAppModelContextEntry>`
+// Tangent(FORK-LIVE-001): share upstream's /clear boundary with voice reads and writes.
+export const threadBoundary = (sql: SqlClient.SqlClient, threadId: ThreadId) => sql`
         WITH boundary AS (
           SELECT COALESCE(MAX(b.ordinal), 0) AS min_ordinal
           FROM orchestration_v2_projection_runs AS b
@@ -145,6 +117,41 @@ export const layer = Layer.effect(
               END
             ) IS NULL
         )
+`;
+
+export const layer = Layer.effect(
+  McpAppModelContext,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const fail = (cause: unknown) => new McpAppModelContextError({ cause });
+
+    const set = Effect.fn("McpAppModelContext.set")(function* (input: {
+      readonly threadId: ThreadId;
+      readonly itemId: TurnItemId;
+      readonly server: string;
+      readonly tool: string;
+      readonly text: string;
+    }) {
+      if (input.text.trim() === "") {
+        yield* sql`
+          DELETE FROM mcp_app_model_context
+          WHERE thread_id = ${input.threadId} AND item_id = ${input.itemId}
+        `.pipe(Effect.mapError(fail));
+        return;
+      }
+      const updatedAt = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        INSERT INTO mcp_app_model_context (thread_id, item_id, server, tool, text, updated_at)
+        VALUES (${input.threadId}, ${input.itemId}, ${input.server}, ${input.tool}, ${input.text}, ${updatedAt})
+        ON CONFLICT(thread_id, item_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at
+      `.pipe(Effect.mapError(fail));
+    });
+
+    const forThread = Effect.fn("McpAppModelContext.forThread")(function* (threadId: ThreadId) {
+      // Match by id across fork lineage; later source rollbacks leave the fork's copy intact,
+      // while a started, not rolled back, non-scheduled /clear (freshContext) run on this thread clears older notes.
+      return yield* sql<McpAppModelContextEntry>`
+        ${threadBoundary(sql, threadId)}
         SELECT context.item_id AS "itemId", context.server, context.tool, context.text,
           context.updated_at AS "updatedAt"
         FROM mcp_app_model_context AS context
@@ -163,7 +170,9 @@ export const layer = Layer.effect(
             boundary.min_ordinal = 0
             OR (run.thread_id = context.thread_id AND run.ordinal >= boundary.min_ordinal)
           )
-        ORDER BY context.updated_at, context.item_id
+        -- Tangent(FORK-LIVE-001): voice notes need no synthetic turn item.
+        UNION ALL SELECT * FROM (${modelVoiceRows(sql, threadId)})
+        ORDER BY "updatedAt", "itemId"
       `.pipe(NodeSqliteClient.readOnly, Effect.mapError(fail));
     });
 

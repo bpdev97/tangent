@@ -603,6 +603,38 @@ export const deleteProject = Effect.fn("EnvironmentCommands.deleteProject")(func
   });
 });
 
+// Tangent(FORK-LIVE-001): a voice draft can save speech before it has a first turn.
+export type CreateThreadInput = ThreadCommandInput &
+  Pick<
+    NonNullable<StartThreadBootstrap["createThread"]>,
+    | "projectId"
+    | "title"
+    | "modelSelection"
+    | "runtimeMode"
+    | "interactionMode"
+    | "branch"
+    | "worktreePath"
+  >;
+
+export const createThread = Effect.fn("EnvironmentCommands.createThread")(function* (
+  input: CreateThreadInput,
+) {
+  return yield* dispatch({
+    type: "thread.create",
+    commandId: yield* allocateCommandId(input),
+    createdBy: "user",
+    creationSource: input.creationSource ?? "web",
+    threadId: input.threadId,
+    projectId: input.projectId,
+    title: input.title,
+    modelSelection: input.modelSelection,
+    runtimeMode: input.runtimeMode,
+    interactionMode: input.interactionMode,
+    branch: input.branch,
+    worktreePath: input.worktreePath,
+  });
+});
+
 function simpleThreadCommand(
   type:
     | "thread.archive"

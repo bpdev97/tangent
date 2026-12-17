@@ -50,13 +50,13 @@ rebased onto upstream rather than merging it, so each feature stays one commit.
 | `FORK-PUSH-001`      | The personal build has no Clerk or managed relay; a self-hosted relay delivers iOS notifications and Live Activities | [push relay](docs/fork/push-relay.md)           | Active |
 | `FORK-READWIDTH-001` | Lines on the iPhone Duo and iPad ran about 150 characters; iOS threads use upstream's Android reading width          | [reading width](docs/fork/reading-width.md)     | Active |
 | `FORK-TERMCOLOR-001` | Theme-matched ANSI colors and optional host overrides                                                                | [terminal colors](docs/fork/terminal-colors.md) | Active |
+| `FORK-LIVE-001`      | Voice, optional video sharing and transcripts on iOS, web and desktop                                                | [live voice](docs/fork/live.md)                 | Active |
 
-## Trial scope
+## Personal release
 
-The personal build keeps distribution, notifications and iOS reading width. Use upstream MCP
-configuration. Review existing settings before migrating. Other optional features from
-personal-v0.2.31 are parked on that tag to measure the cost of this smaller stack.
-Keep the existing server and desktop distribution for the notification relay and isolated state.
+Start with [the operator guide](TANGENT.md). MCP configuration follows upstream.
+Review existing MCP entries before moving from personal-v0.2.31. The original tag
+preserves the former implementation. No automatic import runs on startup.
 
 ## Removed, do not reintroduce
 

@@ -5,6 +5,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { type SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
+import { resolveLiveTuning, type LiveTuning } from "@t3tools/contracts/tangentVoice";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -181,6 +182,11 @@ export interface Preferences {
   readonly language?: string;
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   readonly dictationEnabled?: boolean;
+  readonly tangentVoiceHosts?: readonly string[];
+  readonly tangentLiveTuning?: LiveTuning;
+  readonly tangentLiveVoice?: string;
+  readonly tangentLiveEnabled?: boolean; // Tangent(FORK-LIVE-001)
+  readonly tangentSpeakTyped?: boolean;
   readonly rawAudioEnabled?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
@@ -305,6 +311,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     language?: string;
     microphones?: ReadonlyArray<MicrophoneEntry>;
     dictationEnabled?: boolean;
+    tangentVoiceHosts?: readonly string[];
+    tangentLiveTuning?: LiveTuning;
+    tangentLiveVoice?: string;
+    tangentLiveEnabled?: boolean; // Tangent(FORK-LIVE-001)
+    tangentSpeakTyped?: boolean;
     rawAudioEnabled?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
@@ -480,6 +491,18 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.resizeImageAttachments = parsed.resizeImageAttachments;
   }
   if (typeof parsed.language === "string") preferences.language = parsed.language;
+  // Tangent(FORK-LIVE-001)
+  if (Array.isArray(parsed.tangentVoiceHosts))
+    preferences.tangentVoiceHosts = parsed.tangentVoiceHosts.filter(
+      (id): id is string => typeof id === "string",
+    );
+  if (parsed.tangentLiveTuning !== undefined)
+    preferences.tangentLiveTuning = resolveLiveTuning(parsed.tangentLiveTuning);
+  if (typeof parsed.tangentLiveVoice === "string")
+    preferences.tangentLiveVoice = parsed.tangentLiveVoice;
+  for (const key of ["tangentLiveEnabled", "tangentSpeakTyped"] as const) {
+    if (typeof parsed[key] === "boolean") preferences[key] = parsed[key];
+  }
   if (typeof parsed.dictationEnabled === "boolean") {
     preferences.dictationEnabled = parsed.dictationEnabled;
   }

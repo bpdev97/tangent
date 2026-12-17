@@ -1,3 +1,4 @@
+import { makeCallControl } from "../tangentCallControl.ts"; // Tangent(FORK-LIVE-001)
 import {
   CommandId,
   MessageId,
@@ -462,6 +463,7 @@ export type ThreadManagementError = typeof ThreadManagementError.Type;
 type ThreadManagementFailure = ThreadManagementError | Orchestrator.OrchestratorV2Error;
 
 export interface ThreadManagementServiceShape {
+  readonly voiceCalls: ReturnType<typeof makeCallControl>; // Tangent(FORK-LIVE-001)
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, Orchestrator.OrchestratorV2Error>;
@@ -2666,6 +2668,7 @@ const make = Effect.gen(function* () {
     isProviderInstanceEnabledForProject,
     hasReceipt,
     hasAcceptedReceipt,
+    voiceCalls: makeCallControl(), // Tangent(FORK-LIVE-001)
     waitForThread,
     closeAfterRun,
     closeThread,

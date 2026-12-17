@@ -1,4 +1,5 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { endVoiceCall } from "../../tangentCallTool.ts"; // Tangent(FORK-LIVE-001)
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -28,6 +29,7 @@ const UNMATCHED_WAIT_CODES = {
 } as const;
 
 const handlers = {
+  end_voice_call: endVoiceCall, // Tangent(FORK-LIVE-001)
   orchestrator_capabilities: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;

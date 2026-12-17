@@ -8,6 +8,12 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = '*.swift'
+  # Tangent(FORK-LIVE-001): the system screen picker supplies one existing WebRTC sender.
+  s.dependency 'react-native-webrtc'
+  s.source_files = '*.{swift,m}'
+  # The iOS 27 simulator SDK does not ship ScreenCaptureKit.
+  s.user_target_xcconfig = {
+    'OTHER_LDFLAGS[sdk=iphoneos*]' => '$(inherited) -weak_framework ScreenCaptureKit'
+  }
   s.frameworks = 'AudioToolbox'
 end
