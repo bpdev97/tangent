@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
+  getDesktopUpdateReleaseUrl,
+  getDesktopUpdateReleaseHistoryUrl,
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateActionError,
   installDesktopUpdate,
@@ -100,4 +102,17 @@ describe("desktop update button state", () => {
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
   });
+});
+
+// Tangent(FORK-NOTES-001)
+it("opens the matching personal release for the download", () => {
+  expect(getDesktopUpdateReleaseUrl("0.2.31", "bpdev97/tangent")).toBe(
+    "https://github.com/bpdev97/tangent/releases/tag/personal-v0.2.31",
+  );
+  expect(getDesktopUpdateReleaseHistoryUrl("../other")).toBe(
+    "https://github.com/bpdev97/tangent/releases",
+  );
+  expect(getDesktopUpdateReleaseUrl("1.2.3", "bad/name/extra")).toBe(
+    "https://github.com/bpdev97/tangent/releases/tag/personal-v1.2.3",
+  );
 });
