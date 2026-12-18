@@ -10,9 +10,10 @@ export const browserApiCorsAllowedHeaders = [
   "dpop",
   "if-none-match",
   "if-modified-since",
+  "range", // Tangent(FORK-DMG-001) The disk image viewer reads the final 512 bytes.
   ORCHESTRATION_PROTOCOL_HEADER,
 ] as const;
-export const browserApiCorsExposedHeaders = ["etag"] as const;
+export const browserApiCorsExposedHeaders = ["etag", "content-range"] as const; // Tangent(FORK-DMG-001)
 
 export const DESKTOP_RENDERER_ORIGINS = ["t3code://app", "t3code-dev://app"] as const;
 
