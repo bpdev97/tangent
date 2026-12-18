@@ -143,6 +143,8 @@ export interface Preferences {
   /** Which hidden-by-default PR activity is shown: bot comments and resolved or dismissed ones. */
   readonly pullRequestActivityVisibility?: PullRequestActivityVisibility;
   readonly pullRequestMergeMethod?: PullRequestMergeMethod;
+  /** Tangent(FORK-NOTES-001): the release this device last ran, to notice an update. */
+  readonly releaseNotesLastSeenVersion?: string;
   readonly liveActivitiesEnabled?: boolean;
   /** Push only approvals, questions and failures; finished turns stay quiet. */
   readonly notificationsOnlyWhenNeeded?: boolean;
@@ -278,6 +280,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     pullRequestHideViewedFiles?: boolean;
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
     pullRequestMergeMethod?: PullRequestMergeMethod;
+    releaseNotesLastSeenVersion?: string;
     liveActivitiesEnabled?: boolean;
     notificationsOnlyWhenNeeded?: boolean;
     themeId?: MobileThemeId;
@@ -375,6 +378,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
 
   if (isPullRequestMergeMethod(parsed.pullRequestMergeMethod)) {
     preferences.pullRequestMergeMethod = parsed.pullRequestMergeMethod;
+  }
+
+  // Tangent(FORK-NOTES-001)
+  if (typeof parsed.releaseNotesLastSeenVersion === "string") {
+    preferences.releaseNotesLastSeenVersion = parsed.releaseNotesLastSeenVersion;
   }
 
   if (typeof parsed.liveActivitiesEnabled === "boolean") {

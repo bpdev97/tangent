@@ -300,6 +300,10 @@
       "types": "./src/state/auth.ts",
       "default": "./src/state/auth.ts"
     },
+    "./state/tangentReleaseNotes": {
+      "types": "./src/state/tangentReleaseNotes.ts",
+      "default": "./src/state/tangentReleaseNotes.ts"
+    },
     "./state/assets": {
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"
