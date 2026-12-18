@@ -1,3 +1,4 @@
+import { ReleaseNotesListHeader } from "../release-notes/ReleaseNotesListHeader";
 import { createListedThreadGroupsCache } from "@t3tools/client-runtime/state/thread-groups";
 import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
@@ -1022,8 +1023,9 @@ export function HomeScreen(props: HomeScreenProps) {
 
   const topSpacer = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
 
+  // Tangent(FORK-NOTES-001)
   const listHeader = (
-    <>
+    <ReleaseNotesListHeader>
       {topSpacer}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
@@ -1052,7 +1054,7 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
-    </>
+    </ReleaseNotesListHeader>
   );
 
   const listEmpty =
