@@ -155,6 +155,7 @@ import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
 import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
+import { SettingsReleaseNotesRouteScreen } from "./features/release-notes/SettingsReleaseNotesRouteScreen";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
@@ -219,6 +220,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsClientStorage: msg("Client Storage"),
   SettingsDiagnostics: msg("Diagnostics"),
   SettingsUsageAccount: msg("Account"),
+  SettingsReleaseNotes: "Release notes", // Tangent(FORK-NOTES-001): fork copy stays English.
   SettingsOpenSourceLicenses: msg("Open source licenses"),
   SettingsOpenSourceLicense: msg("License notice"),
   SettingsUsage: msg("Usage"),
@@ -453,6 +455,12 @@ const SETTINGS_SCREENS = {
   SettingsOpenSourceLicenses: createNativeStackScreen({
     screen: SettingsOpenSourceLicensesRouteScreen,
     linking: "settings/open-source-licenses",
+    options: settingsPage(),
+  }),
+  // Tangent(FORK-NOTES-001)
+  SettingsReleaseNotes: createNativeStackScreen({
+    screen: SettingsReleaseNotesRouteScreen,
+    linking: "settings/release-notes",
     options: settingsPage(),
   }),
   SettingsOpenSourceLicense: createNativeStackScreen({
