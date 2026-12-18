@@ -46,6 +46,7 @@ import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../..
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
+import { ReleaseNotesSettingsRow } from "./ReleaseNotesSettingsRow";
 import {
   canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
@@ -2696,6 +2697,8 @@ export function AboutSettingsPanel() {
             </Button>
           }
         />
+        {/* Tangent(FORK-NOTES-001) */}
+        <ReleaseNotesSettingsRow />
         <SettingsRow
           {...setting("open-source-licenses")}
           description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
