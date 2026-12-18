@@ -1,6 +1,7 @@
 import { base64Bytes } from "../../lib/base64";
 import type { ArchiveEntry } from "./binaryPreviewProtocol";
 import { isPreviewError, PreviewError } from "./previewFailure";
+import { diskImageSizeHint } from "./tangentDiskImage"; // Tangent(FORK-DMG-001)
 
 /**
  * Lists an Apple disk image (UDIF .dmg) holding an HFS+ volume by reading only the trailer, the
@@ -74,9 +75,12 @@ export async function httpByteSource(
     if (!response.ok) throw new PreviewError({ code: "document-unavailable" });
     return response;
   };
-  const probe = await get("bytes=-512");
+  // Tangent(FORK-DMG-001) Older hosts accept explicit byte ranges across origins.
+  const hint = await diskImageSizeHint(src, SECTOR, signal);
+  const probe = await get(hint ? "bytes=" + (hint - SECTOR) + "-" + (hint - 1) : "bytes=-512");
   if (probe.status === 206) {
-    const size = Number(probe.headers.get("content-range")?.split("/")[1]);
+    const size = Number(probe.headers.get("content-range")?.split("/")[1] ?? hint);
+    if (hint && size !== hint) throw damaged();
     if (!Number.isSafeInteger(size) || size < SECTOR) throw damaged();
     const tail = await readBody(probe, SECTOR, damaged);
     return {
