@@ -176,6 +176,7 @@ describe("browser API CORS", () => {
               ORCHESTRATION_PROTOCOL_HEADER,
               "authorization",
               "dpop",
+              "range", // Tangent(FORK-DMG-001)
             ].join(", "),
           },
         }),
