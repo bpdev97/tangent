@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./access-matrix": "./src/accessMatrix.ts",
+    "./state/tangentReleaseNotes": "./src/state/tangentReleaseNotes.ts",
     "./tangentLive": "./src/tangentLive.ts",
     "./mobile-terminal-input": "./src/mobileTerminalInput.ts",
     "./mobile-thread-title": "./src/mobileThreadTitle.ts",
