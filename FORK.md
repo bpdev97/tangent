@@ -51,6 +51,7 @@ rebased onto upstream rather than merging it, so each feature stays one commit.
 | `FORK-READWIDTH-001` | Lines on the iPhone Duo and iPad ran about 150 characters; iOS threads use upstream's Android reading width          | [reading width](docs/fork/reading-width.md)     | Active    |
 | `FORK-TERMCOLOR-001` | Theme-matched ANSI colors and optional host overrides                                                                | [terminal colors](docs/fork/terminal-colors.md) | Active    |
 | `FORK-LIVE-001`      | Voice, optional video sharing and transcripts on iOS, web and desktop                                                | [live voice](docs/fork/live.md)                 | Active    |
+| `FORK-NOTES-001`     | Show release notes after updating and in Settings → About                                                            | [release notes](docs/fork/release-notes.md)     | Active    |
 | `FORK-DMG-001`       | Open linked disk images across desktop and remote hosts                                                              | [disk images](docs/fork/disk-image.md)          | Temporary |
 
 ## Personal release
