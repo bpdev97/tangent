@@ -8,9 +8,6 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { downloadWithRetry, readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Cause from "effect/Cause";
 import {
   type FilePreviewDecodeError,
   isFilePreviewDecodeError,
@@ -50,6 +47,8 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useFileContextMenu } from "~/fileContextMenu";
 import { cn } from "~/lib/utils";
 
+// Tangent(FORK-DMG-001)
+import { downloadWorkspaceFile } from "./tangentFileDownload";
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { localFileUrl } from "./archiveImageUrl";
 import { BinaryFilePreview } from "./BinaryFilePreview";
@@ -387,10 +386,16 @@ export function AttachmentFilePreview(props: {
     !(delimiter && rendered) &&
     !((kind === "markdown" || kind === "mermaid") && rendered);
 
-  const readFile = async () => {
+  const downloadSource = async () => {
     if (props.file) return props.file;
     const target = await prepareDownload();
     if (!target) throw new Error(gt`Reconnect to the environment and try again.`);
+    return target;
+  };
+
+  const readFile = async () => {
+    const target = await downloadSource();
+    if (typeof target !== "string") return target;
     const response = await fetch(target);
     if (!response.ok) throw new Error(gt`The file could not be loaded. Try again.`);
     return response.blob();
@@ -398,27 +403,10 @@ export function AttachmentFilePreview(props: {
 
   const save = () => {
     setSaving(true);
-    void settlePromise(async () => {
-      const file = await readFile();
-      // Blob downloads keep desktop's custom app scheme from navigating to an external browser.
-      const downloadUrl = URL.createObjectURL(file);
-      // Scheduled before the click so the URL is revoked even if the click throws.
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = props.name;
-      anchor.click();
-    }).then((result) => {
-      if (!AsyncResult.isSuccess(result)) {
-        const cause = Cause.squash(result.cause);
-        toastManager.add({
-          type: "error",
-          title: gt`Could not save file`,
-          description: thrownErrorMessage(cause, messages) ?? gt`Please try again.`,
-        });
-      }
-      setSaving(false);
-    });
+    void downloadWorkspaceFile(messages, async () => ({
+      name: props.name,
+      source: await downloadSource(),
+    })).finally(() => setSaving(false));
   };
 
   const basename = props.name.split(/[\\/]/).at(-1) ?? "";

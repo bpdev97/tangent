@@ -8,6 +8,9 @@ import { downloadMedia } from "../media/mediaContent";
 import { toastManager } from "../ui/toast";
 import { useFileUrl } from "./useFileUrl";
 
+// Tangent(FORK-DMG-001)
+import { downloadWorkspaceFile } from "./tangentFileDownload";
+
 export function useFileDownload(environmentId: EnvironmentId | null) {
   const m = useMessages();
   const gt = useGT();
@@ -15,6 +18,13 @@ export function useFileDownload(environmentId: EnvironmentId | null) {
   if (fileUrl === null) return null;
   return (cwd: string, filePath: string | Promise<string> | readonly string[]) => {
     const files = [filePath].flat();
+    // Tangent(FORK-DMG-001): keep byte progress and cancellation for a single file.
+    if (files.length === 1) {
+      return downloadWorkspaceFile(m, async () => {
+        const path = await files[0]!;
+        return { source: await fileUrl(cwd, path), name: path.split(/[\\/]/).at(-1) || path };
+      });
+    }
     const count = files.length;
     const failed: string[] = [];
     let progressToast: string | undefined;
