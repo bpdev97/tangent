@@ -1241,6 +1241,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment",
     searchTerms: ["notifications quiet silence mute phone desktop active away done finished"],
   },
+  // Tangent(FORK-NOTES-001)
+  {
+    id: "release-notes",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Tangent fork copy stays English
+    title: "Release notes",
+    to: "/settings/about",
+    searchTerms: ["whats new changelog changes update version"],
+  },
   {
     id: "open-source-licenses",
     title: msg("Open source licenses"),

@@ -30,6 +30,7 @@
     "FORK-READWIDTH-001": "docs/fork/reading-width.md",
     "FORK-TERMCOLOR-001": "docs/fork/terminal-colors.md",
     "FORK-LIVE-001": "docs/fork/live.md",
+    "FORK-NOTES-001": "docs/fork/release-notes.md",
     "FORK-DMG-001": "docs/fork/disk-image.md"
   }
 }
