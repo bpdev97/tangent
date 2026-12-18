@@ -176,6 +176,7 @@ describe("browser API CORS", () => {
               ORCHESTRATION_PROTOCOL_HEADER,
               "authorization",
               "dpop",
+              "range", // Tangent(FORK-DMG-001)
             ].join(", "),
           },
         }),
@@ -194,6 +195,7 @@ describe("browser API CORS", () => {
       expect(allowedHeaders.has("dpop")).toBe(true);
       expect(allowedHeaders.has("if-none-match")).toBe(true);
       expect(allowedHeaders.has("if-modified-since")).toBe(true);
+      expect(allowedHeaders.has("range")).toBe(true);
 
       const getResponse = await handler(
         new Request("https://backend.example/api/environment", {
@@ -203,6 +205,9 @@ describe("browser API CORS", () => {
       );
       expect(getResponse.headers.get("access-control-expose-headers")?.toLowerCase()).toContain(
         "etag",
+      );
+      expect(getResponse.headers.get("access-control-expose-headers")?.toLowerCase()).toContain(
+        "content-range",
       );
     } finally {
       await dispose();
