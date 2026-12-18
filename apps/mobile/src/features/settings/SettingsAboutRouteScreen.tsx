@@ -1,4 +1,5 @@
 import { T, useGT } from "gt-react-native";
+import { useNavigation } from "@react-navigation/native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
@@ -42,6 +43,7 @@ export function SettingsAboutRouteScreen() {
 
 function AppSettingsSection() {
   const gt = useGT();
+  const navigation = useNavigation(); // Tangent(FORK-NOTES-001)
   const [checkState, setCheckState] = useState<{
     readonly state: AppUpdateCheckState;
     // "Up to date" is a confirmation that fades back to idle.
@@ -129,6 +131,13 @@ function AppSettingsSection() {
 
   return (
     <SettingsSection title={gt({ context: "settings section about this mobile app" })`App`}>
+      {/* Tangent(FORK-NOTES-001) */}
+      <SettingsRow
+        icon="tag"
+        // oxlint-disable-next-line t3code/no-untranslated-copy -- Tangent fork copy stays English
+        label="Release notes"
+        onPress={() => navigation.navigate("SettingsReleaseNotes")}
+      />
       <SettingsRow icon="internaldrive" label={gt`Client Storage`} target="SettingsClientStorage" />
       <SettingsRow icon="stethoscope" label={gt`Diagnostics`} target="SettingsDiagnostics" />
       <SettingsRow
