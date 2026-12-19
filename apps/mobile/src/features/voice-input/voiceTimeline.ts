@@ -18,6 +18,13 @@ import { serverEnvironment } from "../../state/server";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 
+// LegendList learns one height per type. Separate short acknowledgments from longer
+// speech without fixing the measured height or changing type as a reply streams.
+export function spokenReplyType(text: string, width: number) {
+  const approximateLines = Math.ceil((text.length * 8) / Math.max(1, width));
+  return "voice:" + Math.min(5, Math.floor(approximateLines / 3));
+}
+
 function merge(
   feed: ReadonlyArray<ThreadFeedEntry>,
   notes: ReadonlyArray<VoiceNote>,

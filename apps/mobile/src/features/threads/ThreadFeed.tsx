@@ -1,5 +1,5 @@
 import { StreamingMessage } from "../../native/tangentStreaming"; // Tangent(FORK-LIVE-001)
-import { useVoiceFeed } from "../voice-input/voiceTimeline"; // Tangent(FORK-LIVE-001)
+import { spokenReplyType, useVoiceFeed } from "../voice-input/voiceTimeline"; // Tangent(FORK-LIVE-001)
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
@@ -5415,6 +5415,14 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
                 entry.message.role === "assistant" &&
                 !terminalAssistantMessageIds.has(entry.message.id)
               ) {
+                // Tangent(FORK-LIVE-001)
+                if (
+                  Platform.OS === "ios" &&
+                  !entry.message.streaming &&
+                  entry.message.id.startsWith("voice:live_a_")
+                ) {
+                  return spokenReplyType(entry.message.text, markdownContentWidth);
+                }
                 return "message:assistant-progress";
               }
               const { attribution } = resolveUserMessagePresentation(entry.message);
