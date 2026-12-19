@@ -14,7 +14,10 @@ workflow permissions and signing before installing anything. Keep the mini off p
 
 Use `node scripts/tangent-sync.ts <command>` for the commands below. Inspect git status first.
 Recover interrupted work from .git/tangent-sync/state.json and conflict-report.md. Don't reset
-work or replace the saved originBefore to bypass a lease. Use status on the clean stack.
+work or replace the saved originBefore to bypass a lease. Before status, fetch origin and tags.
+If a different Mac published a patch, fast-forward a clean, idle main with
+`git merge --ff-only origin/main` only after verifying origin/main matches the latest stable tag. Reconcile any
+divergence or interrupted release before replaying. Use status on the clean stack.
 
 - nothing-to-do ends the run. Avoid rebuilding unchanged commits.
 - monitor means a release is in progress. Follow its existing runs.
@@ -25,6 +28,11 @@ work or replace the saved originBefore to bypass a lease. Use status on the clea
 - sync means there is a new green upstream commit. Use the full upstreamGreen SHA below.
 
 ## Replay
+
+Before rebasing, compare the latest personal iOS build and updates on EAS with the last
+released stack. A newer TestFlight build can come from a local checkout. If its source
+is outside the stack, verify patch equivalence or recover and replay the missing work
+before publishing. If the source is unavailable, stop and report the build number.
 
 1. Run `node scripts/tangent-review.ts <sha>`. Read the records in docs/fork and check
    upstream changes to their hooks and callers. Preserve the product behavior in the records.

@@ -30,6 +30,9 @@ become maintenance work.
   same version changes only that example fixture, fork records or the sync CLI, the bundle
   records the original iOS commit. Check that run on GitHub and avoid a duplicate submission.
   Local gates and the bundle digest belong to one commit. A new commit requires fresh checks.
+- A direct TestFlight build can contain changes that never reached main. Compare the
+  personal iOS channel with the last release before replay. Preserve local patches across
+  rebases by checking their content, since a replay changes commit IDs.
 - Each feature record uses these sections, in order: **Why**, **Behavior**, **Upstream hooks**,
   **Resolving conflicts**, **Never**, **Remove when**, **Verify**.
 - `AGENTS.md` carries one fork block at the very top. The rest of the file is upstream's text.
