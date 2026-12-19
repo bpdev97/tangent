@@ -1,7 +1,8 @@
 import AVFoundation
 import ExpoModulesCore
+import WebRTC
 
-// Playback only. A voice preview never activates the microphone.
+// Preview playback and call routing. A voice preview never activates the microphone.
 public final class TangentLiveAudioModule: Module {
   private var owner: String?
   private var engine: AVAudioEngine?
@@ -9,6 +10,13 @@ public final class TangentLiveAudioModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("TangentLiveAudio")
+    Function("preferCallSpeaker") {
+      // Let WebRTC activate its own session and keep any selected headset route.
+      let config = RTCAudioSessionConfiguration.webRTC()
+      config.categoryOptions.insert(.defaultToSpeaker)
+      RTCAudioSessionConfiguration.setWebRTC(config)
+    }
+
     AsyncFunction("startOutput") { (id: String) in
       self.finish()
       do {

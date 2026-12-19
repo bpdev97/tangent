@@ -1,11 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Personal voice controls. */
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 import type { LivePhase } from "@t3tools/client-runtime/tangentLive";
 import { AppText } from "../../components/ui/AppText";
 import { SymbolView as SystemSymbol, type SFSymbol } from "expo-symbols";
 import { withUniwind } from "uniwind";
-import { Sheet } from "../../components/ui/Sheet";
+import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
 import {
   cameraConstraints,
   phoneRtc,
@@ -27,28 +27,35 @@ function IconButton({
   icon: SFSymbol;
   onPress(): void;
   disabled?: boolean;
-  variant: "danger" | "primary" | "tonal";
+  variant: "danger" | "primary" | "tonal" | "flip";
 }) {
   const danger = variant === "danger";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       className={
-        "size-12 items-center justify-center rounded-full active:opacity-70 " +
-        (danger ? "bg-danger" : variant === "primary" ? "bg-primary" : "bg-secondary")
+        "h-[44px] items-center justify-center rounded-full active:opacity-70 " +
+        (danger
+          ? "w-[56px] bg-red-600"
+          : variant === "primary"
+            ? "w-[44px] bg-prominent-action"
+            : variant === "flip"
+              ? "w-[44px] bg-card"
+              : "w-[44px] bg-foreground/7")
       }
     >
       <SymbolView
         name={icon}
-        size={21}
+        size={20}
         tintColorClassName={
           danger
-            ? "accent-danger-foreground"
+            ? "accent-white"
             : variant === "primary"
-              ? "accent-primary-foreground"
+              ? "accent-prominent-action-foreground"
               : "accent-foreground"
         }
       />
@@ -79,10 +86,7 @@ function CameraPreview({ state }: { state: Extract<PhoneVideoState, { phase: "sh
   };
   return (
     <>
-      <View
-        className="w-full max-w-lg overflow-hidden rounded-2xl bg-black"
-        style={{ aspectRatio: 16 / 9 }}
-      >
+      <View className="mx-2 mt-1 h-40 overflow-hidden rounded-2xl bg-black">
         <RTCView
           style={{ flex: 1 }}
           streamURL={state.stream.toURL()}
@@ -93,47 +97,30 @@ function CameraPreview({ state }: { state: Extract<PhoneVideoState, { phase: "sh
           <IconButton
             accessibilityLabel="Flip camera"
             icon="camera.rotate"
-            variant="tonal"
+            variant="flip"
             disabled={flipping}
             onPress={() => void flip()}
           />
         </View>
       </View>
       {failed && (
-        <AppText className="text-sm text-muted-foreground">Couldn’t switch cameras.</AppText>
+        <AppText className="px-4 pt-1 text-sm text-foreground-muted">
+          Couldn’t switch cameras.
+        </AppText>
       )}
     </>
   );
 }
 
-function ShareAction({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress(): void }) {
+function CallDuration() {
+  const now = useVisibleSecondClock(true);
+  const [start] = useState(now);
+  const elapsed = Math.max(0, Math.floor((now - start) / 1000));
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="min-h-12 min-w-32 grow flex-row items-center justify-center gap-2 rounded-2xl bg-secondary px-4 py-3 active:opacity-70"
-      onPress={onPress}
-    >
-      <SymbolView name={icon} size={19} tintColorClassName="accent-foreground" />
-      <AppText className="shrink text-center font-medium">{label}</AppText>
-    </Pressable>
+    <AppText className="text-xs tabular-nums text-foreground-muted">
+      {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
+    </AppText>
   );
-}
-
-function videoStatus(video: PhoneVideoState) {
-  switch (video.phase) {
-    case "error":
-      return video.message;
-    case "unavailable":
-      return "Video is unavailable on this connection. Voice is still on.";
-    case "requesting":
-      return video.source === "screen"
-        ? "Choose what to share in the iOS picker…"
-        : "Waiting for camera access…";
-    case "sharing":
-    case "off":
-      return null;
-  }
 }
 
 export function PhoneCallControls({
@@ -149,145 +136,102 @@ export function PhoneCallControls({
   audio: PhoneAudio | null;
   video: PhoneVideoState;
 }) {
-  const [show, setShow] = useState(false);
   const [muted, setMuted] = useState(false);
   const connected = phase === "live" || phase === "working";
-  const sharing = video.phase === "sharing";
   const screen = isSharingScreen(video);
-  const status = videoStatus(video);
-  const source = screen ? "Screen sharing" : "Camera on";
+  const sharing = video.phase === "sharing";
   const waiting = video.phase === "requesting";
   const label =
     phase === "finishing"
       ? "Saving…"
-      : phase === "connecting"
+      : !connected
         ? "Connecting…"
         : muted
           ? "Muted"
           : standby
-            ? "Standby · speak to resume"
+            ? "Standby"
             : phase === "working"
-              ? "Working…"
-              : "Listening";
-  const stop = () => audio?.video?.stop();
+              ? "Working"
+              : "Live";
   return (
-    <View className="flex-row items-center gap-1">
-      {audio && connected && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={(sharing ? source + ". " : "") + label + ". Voice and video controls"}
-          className={
-            screen
-              ? "size-11 items-center justify-center rounded-full bg-danger"
-              : "size-11 items-center justify-center rounded-full bg-secondary"
-          }
-          onPress={() => setShow(true)}
-        >
+    <View className="mx-1 mb-1 gap-1">
+      {connected && video.phase === "sharing" && video.source === "camera" && (
+        <CameraPreview state={video} />
+      )}
+      {connected && video.phase === "error" && (
+        <AppText accessibilityRole="alert" className="px-4 pt-1 text-sm text-danger-foreground">
+          {video.message}
+        </AppText>
+      )}
+      <View className="flex-row items-center gap-2 py-1.5 pl-3 pr-1.5">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
           <SymbolView
-            name={
-              screen
-                ? "rectangle.on.rectangle"
-                : sharing
-                  ? "video.fill"
-                  : muted
-                    ? "mic.slash.fill"
-                    : "waveform"
+            name="waveform"
+            accessible={false}
+            size={23}
+            weight="semibold"
+            tintColorClassName={
+              muted || standby || !connected ? "accent-icon-muted" : "accent-primary-text"
             }
-            size={19}
-            tintColorClassName={screen ? "accent-danger-foreground" : "accent-foreground"}
           />
-        </Pressable>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Stop live voice"
-        className="h-11 flex-row items-center gap-1 px-1"
-        onPress={onEnd}
-      >
-        {(!audio || !connected) && (
-          <AppText className="text-xs text-muted-foreground">{label}</AppText>
-        )}
-        <View className="size-8 items-center justify-center rounded-full bg-danger">
-          <SymbolView
-            name="phone.down.fill"
-            size={17}
-            tintColorClassName="accent-danger-foreground"
-          />
+          <View className="min-w-0 shrink">
+            <AppText accessibilityLiveRegion="polite" className="font-t3-semibold text-sm">
+              {label}
+            </AppText>
+            {connected && <CallDuration />}
+          </View>
         </View>
-      </Pressable>
-      {show && audio && connected && (
-        <Sheet
-          title="Voice call"
-          onClose={() => {
-            if (!screen) stop();
-            setShow(false);
-          }}
-        >
-          <ScrollView contentInsetAdjustmentBehavior="automatic">
-            <View className="items-center gap-4 p-5">
-              <View className="flex-row items-center gap-2">
-                <View
-                  className={
-                    sharing ? "size-2 rounded-full bg-danger" : "size-2 rounded-full bg-foreground"
+        {audio && connected && (
+          <>
+            <IconButton
+              variant={muted ? "primary" : "tonal"}
+              icon={muted ? "mic.slash.fill" : "mic.fill"}
+              accessibilityLabel={muted ? "Unmute microphone" : "Mute microphone"}
+              onPress={() => {
+                audio.mute(!muted);
+                setMuted(!muted);
+              }}
+            />
+            {audio.video &&
+              (sharing || waiting ? (
+                <IconButton
+                  variant="primary"
+                  icon={waiting ? "xmark" : screen ? "rectangle.on.rectangle" : "video.fill"}
+                  accessibilityLabel={
+                    waiting ? "Cancel sharing" : screen ? "Stop sharing screen" : "Turn off camera"
                   }
+                  onPress={() => audio.video?.stop()}
                 />
-                <AppText className="font-medium">
-                  {sharing ? source + " · " + label : label}
-                </AppText>
-              </View>
-              {sharing && video.source === "camera" && <CameraPreview state={video} />}
-              {status && (
-                <AppText className="max-w-sm text-center text-sm text-muted-foreground">
-                  {status}
-                </AppText>
-              )}
-              {video.phase !== "unavailable" && (
-                <View className="w-full max-w-sm flex-row flex-wrap justify-center gap-2">
-                  {sharing || waiting ? (
-                    <ShareAction
-                      icon={waiting ? "xmark" : "stop.fill"}
-                      label={waiting ? "Cancel" : "Stop sharing"}
-                      onPress={stop}
+              ) : (
+                <>
+                  <IconButton
+                    variant="tonal"
+                    icon="video"
+                    accessibilityLabel="Turn on camera"
+                    onPress={() => void audio.video?.start("camera")}
+                  />
+                  {audio.canShareScreen && (
+                    <IconButton
+                      variant="tonal"
+                      icon="rectangle.on.rectangle"
+                      accessibilityLabel="Share screen"
+                      onPress={() => void audio.video?.start("screen")}
                     />
-                  ) : (
-                    <>
-                      <ShareAction
-                        icon="video"
-                        label="Share camera"
-                        onPress={() => void audio.video?.start("camera")}
-                      />
-                      {audio.canShareScreen && (
-                        <ShareAction
-                          icon="rectangle.on.rectangle"
-                          label="Share screen"
-                          onPress={() => void audio.video?.start("screen")}
-                        />
-                      )}
-                    </>
                   )}
-                </View>
-              )}
-              <View className="flex-row items-center justify-center gap-8">
-                <IconButton
-                  variant={muted ? "primary" : "tonal"}
-                  icon={muted ? "mic.slash.fill" : "mic.fill"}
-                  accessibilityLabel={muted ? "Unmute microphone" : "Mute microphone"}
-                  onPress={() => {
-                    audio.mute(!muted);
-                    setMuted(!muted);
-                  }}
-                />
-                <IconButton
-                  icon="phone.down.fill"
-                  accessibilityLabel="End call"
-                  variant="danger"
-                  onPress={onEnd}
-                />
-              </View>
-            </View>
-          </ScrollView>
-        </Sheet>
-      )}
+                </>
+              ))}
+          </>
+        )}
+        {phase !== "finishing" && (
+          <IconButton
+            icon="phone.down.fill"
+            variant="danger"
+            accessibilityLabel="End call"
+            onPress={onEnd}
+          />
+        )}
+      </View>
+      <View className="mx-3 h-px bg-separator" />
     </View>
   );
 }

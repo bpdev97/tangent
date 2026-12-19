@@ -45,12 +45,13 @@ Applications reuses that profile. A separate Preview installation uses its own d
 
 - Pick a voice and play a sample. Preview uses a short paid session with a fixed
   phrase and no microphone or thread content. Stop it before starting a call.
-- Click the waveform on desktop or hold the idle mic on iPhone. A short tap on the
-  mic still dictates. Start in an existing thread or a new local draft. The first
-  saved speech or task creates the draft thread. Ending an empty call leaves it empty.
+- Click the waveform on desktop or tap it in an empty iPhone composer. On iPhone,
+  you can also hold the mic to call or tap it to dictate. Start in an existing
+  thread or a new local draft. The first saved speech or task creates the draft
+  thread. Ending an empty call leaves it empty.
 - Tangent remembers the voice notice by host on this device. The system controls
   microphone and camera permissions. Each call starts with video off.
-- To share, tap the camera during a call. On iPhone open the call controls first.
+- Tap the camera during a call to start or stop sharing video.
   On Mac and web you can also choose a screen or window. The picker asks which
   source to share each time. On desktop, drag the corner preview or minimize it.
   Minimizing leaves sharing on. **Stop sharing** ends capture while you keep talking.

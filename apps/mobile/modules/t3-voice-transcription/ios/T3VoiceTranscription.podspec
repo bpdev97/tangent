@@ -11,6 +11,9 @@ Pod::Spec.new do |s|
   # Tangent(FORK-LIVE-001): the system screen picker supplies one existing WebRTC sender.
   s.dependency 'react-native-webrtc'
   s.source_files = '*.{swift,m}'
-  s.weak_frameworks = 'ScreenCaptureKit'
+  # The iOS 27 simulator SDK does not ship ScreenCaptureKit.
+  s.user_target_xcconfig = {
+    'OTHER_LDFLAGS[sdk=iphoneos*]' => '$(inherited) -weak_framework ScreenCaptureKit'
+  }
   s.frameworks = 'AudioToolbox'
 end

@@ -142,11 +142,12 @@ import { useComposerCommandMenu } from "./use-composer-command-menu";
 import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
+  ComposerDictationButton,
   ComposerDictationError,
   ComposerDictationLevelPill,
 } from "../voice-input/ComposerDictationControl";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import { TangentVoice } from "../voice-input/TangentVoice"; // Tangent(FORK-LIVE-001)
+import { StartVoiceButton, useTangentVoice } from "../voice-input/TangentVoice"; // Tangent(FORK-LIVE-001)
 import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
@@ -579,6 +580,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const isEditorLocked = composerLocked || voiceInput.freezesEditor;
   const isSubmissionLocked = composerLocked || voiceInput.blocksSubmission;
+  const call = useTangentVoice(props); // Tangent(FORK-LIVE-001)
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     messages,
@@ -667,6 +669,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     sendBlockedReason === null &&
     !modelUnavailable;
   const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
+  // Tangent(FORK-LIVE-001): only replace the empty composer’s inactive Send action.
+  const startCall =
+    !hasContent &&
+    queuedEdit === null &&
+    !dictationOwnsSend &&
+    !isSubmissionLocked &&
+    !hasEditingAttachments &&
+    sendBlockedReason === null
+      ? call.start
+      : undefined;
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
@@ -1051,6 +1063,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
+          {/* Tangent(FORK-LIVE-001) */}
+          {call.controls}
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
@@ -1287,30 +1301,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {compactControl}
                   {modelControl}
                 </Animated.View>
-                <TangentVoice
-                  key={composerOwnerKey}
-                  environmentId={props.environmentId}
-                  threadId={props.selectedThread.id}
-                  draft={
-                    props.isDraft && props.onVoiceCreated
-                      ? { thread: props.selectedThread, open: props.onVoiceCreated }
-                      : undefined
-                  }
-                  enabled={
-                    (!props.isDraft || !!props.onVoiceCreated) &&
-                    props.canOperateThread &&
-                    props.connectionState === "connected"
-                  }
-                  size={usesLargeControls ? "large" : "regular"}
-                  state={voiceInput.state}
-                  statusLabel={voicePresentation.statusLabel}
-                  rawAudio={acceptsAudio && rawAudioEnabled === true}
-                  isAvailable={voiceInput.isAvailable}
-                  disabled={isSubmissionLocked}
-                  onStart={startVoiceInput}
-                  onStop={voiceInput.stop}
-                  onCancel={voiceInput.cancel}
-                />
+                {/* Tangent(FORK-LIVE-001) */}
+                {!call.controls && (
+                  <ComposerDictationButton
+                    onLive={call.start}
+                    size={usesLargeControls ? "large" : "regular"}
+                    state={voiceInput.state}
+                    statusLabel={voicePresentation.statusLabel}
+                    rawAudio={acceptsAudio && rawAudioEnabled === true}
+                    isAvailable={voiceInput.isAvailable}
+                    disabled={isSubmissionLocked}
+                    onStart={startVoiceInput}
+                    onStop={voiceInput.stop}
+                    onCancel={voiceInput.cancel}
+                  />
+                )}
                 {showStopAction && !dictationOwnsSend ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
@@ -1327,6 +1332,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     icon="play"
                     disabled={!props.canOperateThread || resumingQueue}
                     onPress={() => void handleResumeQueue()}
+                  />
+                ) : startCall ? (
+                  <StartVoiceButton
+                    size={usesLargeControls ? "large" : "regular"}
+                    onPress={startCall}
                   />
                 ) : (
                   <SendActionButton

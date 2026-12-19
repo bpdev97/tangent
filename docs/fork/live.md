@@ -53,6 +53,13 @@ while hidden returns to voice. Hang up, leave the chat or close the page to
 release the microphone and camera. Use the chat's own window for Escape
 and page exit so another window cannot hang up a pop-out's call.
 
+On iPhone the empty Send slot starts a call. Keep the controls in the composer
+and close the call if that composer becomes hidden or changes owners. Set
+WebRTC’s default speaker route before creating the peer so the receiver is
+not the hands-free default. Keep headset selection under system control.
+The iOS 27 simulator SDK lacks ScreenCaptureKit. Guard both the screen module
+and the weak link to the framework.
+
 Tangent's App Store profile cannot sign `com.apple.developer.screen-recording`.
 Leave that entitlement and the `screen-capture` background mode out together.
 The native module checks the mode before advertising screen sharing, so the

@@ -1,7 +1,7 @@
 // Tangent(FORK-LIVE-001). ScreenCaptureKit feeds the same WebRTC sender as the
 // camera. No extension, microphone tap, file, JavaScript frames or second call.
 #import <Foundation/Foundation.h>
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000 && !TARGET_OS_SIMULATOR
 #import <React/RCTBridgeModule.h>
 #import <React/RCTInvalidating.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>

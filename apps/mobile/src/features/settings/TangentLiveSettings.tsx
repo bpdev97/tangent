@@ -79,7 +79,7 @@ export function TangentLiveSettings() {
       >
         <SettingsSwitchRow
           label="Voice calls"
-          subtitle="Hold the mic to talk. Tap the waveform for call controls."
+          subtitle="Tap the waveform to talk or the mic to dictate."
           value={enabled}
           disabled={disabled}
           onValueChange={(tangentLiveEnabled) => void save({ tangentLiveEnabled })}
