@@ -1405,7 +1405,11 @@ export const TangentLiveInput = Schema.Struct({
       text: voiceNoteText,
       createdAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)),
     }),
-    Schema.Struct({ kind: Schema.Literal("wait"), runId: RunId }),
+    Schema.Struct({
+      kind: Schema.Literal("wait"),
+      runId: RunId,
+      allowEndCall: Schema.optionalKey(Schema.Boolean),
+    }),
   ]),
 });
 export type TangentLiveInput = typeof TangentLiveInput.Type;
@@ -1419,6 +1423,7 @@ export const TangentLiveResult = Schema.Union([
     queued: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({ kind: Schema.Literal("waiting") }),
+  Schema.Struct({ kind: Schema.Literal("endCall") }),
   Schema.Struct({ kind: Schema.Literal("reply"), text: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("error"), message: Schema.String }),
 ]);

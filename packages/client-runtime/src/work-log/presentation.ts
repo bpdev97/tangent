@@ -862,6 +862,7 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
     case "thread-send":
     case "thread-interrupt":
     case "workflow-stop":
+    case "voice-end": // Tangent(FORK-LIVE-001)
     case "background-wait":
     case "schedule-create":
     case "schedule-update":

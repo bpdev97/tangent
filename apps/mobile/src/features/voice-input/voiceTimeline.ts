@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   MessageId,
@@ -8,6 +8,9 @@ import {
 } from "@t3tools/contracts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import {
+  LiveSession,
+  subscribeVoicePreview,
+  withVoicePreview,
   mergeVoiceTimeline,
   queuedVoiceIds,
   type VoiceNote,
@@ -60,7 +63,15 @@ function merge(
       entry.type === "message" ? { ...entry, message: { ...entry.message, text } } : entry,
   });
 }
-export function useVoiceFeed(feed: ReadonlyArray<ThreadFeedEntry>, ref: ScopedThreadRef | null) {
+export function useDraftHasSpeech(scope: ScopedThreadRef | null) {
+  return useSyncExternalStore(subscribeVoicePreview, () => !!LiveSession.previewFor(scope)?.length);
+}
+export function useVoiceFeed(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  ref: ScopedThreadRef | null,
+  scope: ScopedThreadRef,
+) {
+  const preview = useSyncExternalStore(subscribeVoicePreview, () => LiveSession.previewFor(scope));
   const environmentId = ref?.environmentId;
   const threadId = ref?.threadId;
   const [state, set] = useState<{
@@ -97,14 +108,13 @@ export function useVoiceFeed(feed: ReadonlyArray<ThreadFeedEntry>, ref: ScopedTh
       };
     }, [environmentId, threadId]),
   );
-  const notes =
+  const saved =
     state && state.env === environmentId && state.id === threadId ? state.notes : undefined;
+  const notes = useMemo(() => withVoicePreview(saved, preview), [saved, preview]);
   const runs = useQuietThreadStructure(notes?.length ? ref : null)?.projection.runs;
+  const id = scope.threadId;
   return useMemo(
-    () =>
-      threadId !== undefined && notes?.length
-        ? merge(feed, notes, threadId, queuedVoiceIds(runs))
-        : feed,
-    [threadId, notes, feed, runs],
+    () => (notes?.length ? merge(feed, notes, id, queuedVoiceIds(runs)) : feed),
+    [id, notes, feed, runs],
   );
 }

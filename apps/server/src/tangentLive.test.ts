@@ -1,6 +1,6 @@
 import * as Layer from "effect/Layer";
 import { expect, it } from "@effect/vitest";
-import { TangentLiveInput, ThreadId } from "@t3tools/contracts";
+import { RunId, TangentLiveInput, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 const isLiveInput = Schema.is(TangentLiveInput);
 it("rejects oversized messages, empty transcripts and approval commands", () => {
@@ -162,4 +162,37 @@ it.effect("displays legacy answers without feeding them to new turns", () =>
       ContextStore.layer.pipe(Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" }))),
     ),
   ),
+);
+
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import { makeCallControl } from "./tangentCallControl.ts";
+
+it.effect(
+  "only the current run can end one waiting voice call, never two devices or a later call",
+  () =>
+    Effect.gen(function* () {
+      const calls = makeCallControl();
+      const thread = ThreadId.make("chat");
+      const run = RunId.make("voice");
+      const listen = Effect.gen(function* () {
+        const ready = yield* Deferred.make<void>();
+        const waiter = yield* calls
+          .wait(thread, run, Deferred.succeed(ready, undefined).pipe(Effect.andThen(Effect.never)))
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(ready);
+        return waiter;
+      });
+      const first = yield* listen;
+      expect(yield* calls.end(ThreadId.make("other"), run)).toBe(false);
+      expect(yield* calls.end(thread, RunId.make("stale"))).toBe(false);
+      const second = yield* listen;
+      expect(yield* calls.end(thread, run)).toBe(false);
+      yield* Fiber.interrupt(second);
+      expect(yield* calls.end(thread, run)).toBe(true);
+      expect(yield* Fiber.join(first)).toEqual({ kind: "endCall" });
+      expect(yield* calls.end(thread, run)).toBe(false);
+      expect(yield* calls.wait(thread, run, Effect.succeed("reply"))).toBe("reply");
+      expect(yield* calls.end(thread, run)).toBe(false);
+    }),
 );

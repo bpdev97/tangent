@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuietThreadProjection } from "../../state/entities";
-import { queuedVoiceIds, type VoiceNote } from "@t3tools/client-runtime/tangentLive";
+import {
+  LiveSession,
+  subscribeVoicePreview,
+  withVoicePreview,
+  queuedVoiceIds,
+  type VoiceNote,
+} from "@t3tools/client-runtime/tangentLive";
 import { useEffect, useEffectEvent } from "react";
 import { type TimelineRow } from "./timelineRowContext";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -27,7 +33,7 @@ export function useVoiceRows(
   );
   const [state, setState] = useState<{
     ref: ScopedThreadRef;
-    rows: ReturnType<typeof decisionRows>;
+    notes: readonly VoiceNote[];
   } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Synchronize persisted messages on thread switches, focus and completed writes.
   useEffect(() => {
@@ -36,7 +42,7 @@ export function useVoiceRows(
     let pending: AbortController | undefined;
     const show = (list: ReadonlyArray<VoiceNote>) => {
       pending?.abort();
-      setState({ ref: scope, rows: decisionRows(list) });
+      setState({ ref: scope, notes: list });
     };
     const refresh = () => {
       pending?.abort();
@@ -62,8 +68,9 @@ export function useVoiceRows(
   }, [threadId, environmentId]);
   const current =
     state?.ref.threadId === threadId && state?.ref.environmentId === environmentId ? state : null;
-  const thread = useQuietThreadProjection(current?.rows.length ? ref : null);
-  return current
-    ? mergeDecisions(rows, current.rows, hasEarlier, queuedVoiceIds(thread?.projection.runs))
-    : rows;
+  const preview = useSyncExternalStore(subscribeVoicePreview, () => LiveSession.previewFor(ref));
+  const notes = current?.notes;
+  const speech = decisionRows(withVoicePreview(notes, preview) ?? []);
+  const thread = useQuietThreadProjection(speech.length ? ref : null);
+  return mergeDecisions(rows, speech, hasEarlier, queuedVoiceIds(thread?.projection.runs));
 }

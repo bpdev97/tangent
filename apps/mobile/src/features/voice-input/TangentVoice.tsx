@@ -8,15 +8,29 @@ import {
   openRtc,
 } from "@t3tools/client-runtime/tangentLive";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
-import { scopedThreadKey } from "../../lib/scopedEntities";
+import { secondTick } from "@t3tools/client-runtime/clock";
+import { draftRouteIdentity, type NewTaskDraftRouteParams } from "../threads/thread-route-state";
 import { environmentSession } from "../../state/session";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { RemoteClientConnectionState } from "../../lib/connection";
 import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type ComponentProps,
+  type RefObject,
+} from "react";
+import { AppState, Platform, View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import * as Haptics from "expo-haptics";
+import { startCallActivity } from "./tangentCallActivity";
+import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { PhoneCallControls } from "./PhoneCallControls";
 import {
   phoneRtc,
@@ -28,26 +42,22 @@ import {
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ComposerActionButton } from "../../components/ComposerToolbar";
+import { useComposerBottomInset } from "../../components/ComposerSurface";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { runSpeech } from "./voiceDestination";
 import { saveMobilePreferences, mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { notifyVoice } from "./voiceTimeline";
 import { type EnvironmentId, liveChoice } from "@t3tools/contracts";
 
-export function useTangentVoice({
-  environmentId,
-  selectedThread,
-  hidden,
-  isDraft,
-  onVoiceCreated,
-  canOperateThread,
-  connectionState,
-}: {
+type VoiceProps = {
   environmentId: EnvironmentId;
   selectedThread: EnvironmentThreadShell;
   hidden: boolean;
@@ -55,58 +65,168 @@ export function useTangentVoice({
   onVoiceCreated?: (() => void) | undefined;
   canOperateThread: boolean;
   connectionState: RemoteClientConnectionState;
+};
+type VoiceRoute = { environmentId?: string; threadId?: string; draft?: NewTaskDraftRouteParams };
+type ActiveCall = {
+  environmentId: EnvironmentId;
+  threadId: EnvironmentThreadShell["id"];
+  draftKey: string | undefined;
+  live: LiveSession;
+  mute: (value: boolean) => void;
+};
+const VoiceContext = createContext<{
+  active: ActiveCall | null;
+  start: ((props: VoiceProps) => void) | undefined;
+  controls: ComponentProps<typeof PhoneCallControls> | null;
+  setInline: (inline: boolean) => void;
+} | null>(null);
+
+export function useCallCamera() {
+  const video = useContext(VoiceContext)?.controls?.video;
+  return video?.phase === "sharing" && video.source === "camera" ? video : null;
+}
+
+export function useTangentVoice(
+  props: VoiceProps,
+  editor: RefObject<ComposerEditorHandle | null>,
+  focused: boolean,
+) {
+  const host = useContext(VoiceContext);
+  const active = host?.active;
+  const setInline = host?.setInline;
+  const { environmentId, selectedThread, canOperateThread, hidden, connectionState } = props;
+  const ownsCall = active?.environmentId === environmentId && active.threadId === selectedThread.id;
+  const inline = ownsCall && !hidden;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move controls to the route while the composer is absent.
+  useLayoutEffect(() => {
+    if (!inline || !setInline) return;
+    setInline(true);
+    return () => setInline(false);
+  }, [inline, setInline]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A changed draft or revoked permission must release capture.
+  useLayoutEffect(() => {
+    if (active && (!ownsCall || (!canOperateThread && connectionState === "connected")))
+      active.live.stop();
+  }, [active, ownsCall, canOperateThread, connectionState]);
+  const start = host?.start;
+  const controls = inline ? host?.controls : null;
+  const [opening, setOpening] = useState(false);
+  if (opening && (focused || !controls)) setOpening(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Focus the native editor after its row has been laid out.
+  useLayoutEffect(() => {
+    if (!opening || focused || !controls) return;
+    const frame = requestAnimationFrame(() => editor.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [opening, focused, controls, editor]);
+  const typing = focused || opening;
+  const toggle = () => {
+    if (typing) {
+      setOpening(false);
+      editor.current?.blur();
+    } else setOpening(true);
+  };
+  return {
+    start:
+      start &&
+      !hidden &&
+      (!props.isDraft || props.onVoiceCreated) &&
+      canOperateThread &&
+      connectionState === "connected"
+        ? () => {
+            editor.current?.blur();
+            start(props);
+          }
+        : undefined,
+    collapsed: !!controls && !typing,
+    controls: controls ? <PhoneCallControls {...controls} keyboard={{ typing, toggle }} /> : null,
+  };
+}
+
+function CallFooter({ children }: { children: ReactNode }) {
+  const bottom = useComposerBottomInset();
+  return (
+    <View className="bg-card px-3 pt-2" style={{ paddingBottom: bottom }}>
+      {children}
+    </View>
+  );
+}
+
+export function TangentVoiceHost({
+  route = {},
+  children,
+}: {
+  route: VoiceRoute | undefined;
+  children: ReactNode;
 }) {
-  const threadId = selectedThread.id;
   const focused = useIsFocused();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const save = useAtomCommand(saveMobilePreferences);
-  const hosts = AsyncResult.isSuccess(preferences)
-    ? preferences.value.tangentVoiceHosts
-    : undefined;
-  const consent = hosts?.includes(environmentId) === true;
-  const enabled =
-    Platform.OS === "ios" &&
-    !hidden &&
-    (!isDraft || !!onVoiceCreated) &&
-    canOperateThread &&
-    connectionState === "connected" &&
-    AsyncResult.isSuccess(preferences) &&
-    preferences.value.tangentLiveEnabled !== false;
-  const owner = focused && enabled ? scopedThreadKey(environmentId, threadId) : null;
-  const speakTyped =
-    AsyncResult.isSuccess(preferences) && preferences.value.tangentSpeakTyped !== false;
-  const choice = liveChoice(AsyncResult.isSuccess(preferences) ? preferences.value : undefined);
+  const settings = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
+  const hosts = settings?.tangentVoiceHosts;
+  const enabled = Platform.OS === "ios" && focused && settings?.tangentLiveEnabled !== false;
+  const speakTyped = settings?.tangentSpeakTyped !== false;
+  const [active, setActive] = useState<ActiveCall | null>(null);
+  const [inline, setInline] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [startedAt, setStartedAt] = useState(0);
+  const draftKey = route.draft ? draftRouteIdentity(route.draft) : undefined;
+  const sameRoute =
+    active &&
+    (draftKey !== undefined
+      ? draftKey === active.draftKey
+      : active.environmentId === route.environmentId && active.threadId === route.threadId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Navigation owns the call even while the screen is loading.
+  useLayoutEffect(() => {
+    if (active && (!enabled || !sameRoute)) active.live.stop();
+  }, [active, enabled, sameRoute]);
   const [standby, setStandby] = useState(false);
   const [audio, setAudio] = useState<PhoneAudio | null>(null);
   const [video, setVideo] = useState<PhoneVideoState>({ phase: "off" });
-  const sharingScreen = useRef(false);
+  const activity = useRef<ReturnType<typeof startCallActivity>>(undefined);
   const session = useRef<LiveSession | null>(null);
   const [phase, setPhase] = useState<LivePhase>("off");
   const create = useAtomCommand(threadEnvironment.create, { reportFailure: false });
   const command = useAtomCommand(serverEnvironment.tangentLive, { reportFailure: false });
   const connected = phase === "working" || phase === "live";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow this chat only while the call is connected.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow draft promotion and title changes on the Lock Screen.
   useEffect(() => {
-    if (!connected || !speakTyped || !threadId || isDraft) return;
+    const card = activity.current;
+    if (!connected || !active || !card) return;
     return appAtomRegistry.subscribe(
-      environmentThreadDetails.quietThreadAtom({ environmentId, threadId }),
+      environmentThreadShells.quietThreadShellAtom(active),
       (thread) => {
-        if (thread) session.current?.observeThread(thread.projection);
+        if (thread) card.rename(thread.title);
       },
       { immediate: true },
     );
-  }, [connected, speakTyped, environmentId, threadId, isDraft]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow visible agent text only during a requested job.
+  }, [connected, active]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow this chat only while the call is connected.
   useEffect(() => {
-    if (phase !== "working") return;
+    if (!connected || !speakTyped || !active || draftKey !== undefined) return;
+    const { environmentId, threadId, live } = active;
     return appAtomRegistry.subscribe(
-      environmentThreadDetails.visibleTurnItemsAtom({ environmentId, threadId }),
-      (rows) => session.current?.observeProgress(rows),
+      environmentThreadDetails.quietThreadAtom({ environmentId, threadId }),
+      (thread) => {
+        if (thread) live.observeThread(thread.projection);
+      },
       { immediate: true },
     );
-  }, [phase, environmentId, threadId]);
-  const start = () => {
-    if (session.current || !owner) return;
+  }, [connected, speakTyped, active, draftKey]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow visible agent text only during a requested job.
+  useEffect(() => {
+    if (phase !== "working" || !active) return;
+    const { environmentId, threadId, live } = active;
+    return appAtomRegistry.subscribe(
+      environmentThreadDetails.visibleTurnItemsAtom({ environmentId, threadId }),
+      (rows) => live.observeProgress(rows),
+      { immediate: true },
+    );
+  }, [phase, active]);
+  const start = ({ environmentId, selectedThread, isDraft, onVoiceCreated }: VoiceProps) => {
+    if (session.current || !enabled || !settings || AppState.currentState === "background") return;
+    const choice = liveChoice(settings);
+    const threadId = selectedThread.id;
+    const consent = hosts?.includes(environmentId) === true;
     const draft =
       isDraft && onVoiceCreated ? { thread: selectedThread, open: onVoiceCreated } : null;
     const rtc = phoneRtc();
@@ -122,6 +242,14 @@ export function useTangentVoice({
       const result = await command({ environmentId, input: { threadId, action } }, { signal });
       if (result._tag === "Failure") throw new Error("Host unavailable");
       return result.value;
+    };
+    let connectedAt: number | undefined;
+    let microphone: PhoneAudio | undefined;
+    const mute = (value: boolean) => {
+      if (!microphone || session.current !== live) return;
+      microphone.mute(value);
+      setMuted(value);
+      activity.current?.mute(value);
     };
     const live = new LiveSession(
       "mobile",
@@ -154,11 +282,28 @@ export function useTangentVoice({
           })
         : request,
       (next, error) => {
+        if (session.current !== live) return;
+        if ((next === "live" || next === "working") && connectedAt === undefined) {
+          connectedAt = secondTick.getSnapshot();
+          setStartedAt(connectedAt);
+          activity.current = startCallActivity(
+            connectedAt,
+            isDraft ? "" : selectedThread.title,
+            mute,
+            () => live.finish(),
+          );
+        }
+        if (next === "finishing" || next === "off") {
+          activity.current?.end();
+          activity.current = undefined;
+        }
         if (next === "off") {
+          setActive(null);
+          setStartedAt(0);
+          setMuted(false);
           session.current = null;
           setAudio(null);
           setStandby(false);
-          sharingScreen.current = false;
           setVideo({ phase: "off" });
         }
         setPhase(next);
@@ -182,18 +327,17 @@ export function useTangentVoice({
         )?.preferCallSpeaker?.();
         const media = phoneAudio(rtc, fail, (state) => {
           if (session.current !== live) return;
-          sharingScreen.current = isSharingScreen(state);
           setVideo(state);
-          // Stopping via Control Center must not leave the mic live in another app.
-          if (!sharingScreen.current && AppState.currentState === "background") live.stop();
         });
+        microphone = media;
         setAudio(media);
         return media;
       },
       { tuning: choice.tuning, onStandby: setStandby },
     );
     session.current = live;
-    if (consent) void live.start(open, { draft: !!draft });
+    setActive({ environmentId, threadId, draftKey, live, mute });
+    if (consent) void live.start(open, { draft: !!draft, scope: { environmentId, threadId } });
     else
       Dialog.alert("Start live voice?", voiceNotice, [
         { text: "Cancel", style: "cancel", onPress: () => live.stop() },
@@ -202,51 +346,59 @@ export function useTangentVoice({
           onPress: () => {
             if (session.current !== live || AppState.currentState === "background") return;
             void save({ tangentVoiceHosts: [...(hosts ?? []), environmentId] });
-            void live.start(open, { draft: !!draft });
+            void live.start(open, { draft: !!draft, scope: { environmentId, threadId } });
           },
         },
       ]);
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A confirmed screen share is the only call allowed to follow the user to another app.
-  useEffect(() => {
-    if (!owner) return;
+  const background = useEffectEvent(() => {
+    // Keep a connected audio session on lock. Never start capture while away.
+    if (!connected) {
+      if (phase !== "finishing") active?.live.stop();
+      return;
+    }
+    if (!isSharingScreen(video)) audio?.video?.stop();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Stop pending capture and camera on lock, release everything on leaving the route.
+  useLayoutEffect(() => {
+    if (!active) return;
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background" && !sharingScreen.current) session.current?.stop();
+      if (state === "background") background();
     });
     return () => {
-      session.current?.stop();
+      active.live.stop();
       sub.remove();
     };
-  }, [owner]);
+  }, [active]);
 
-  return {
-    start: owner && phase === "off" ? start : undefined,
-    controls:
-      phase === "off" ? null : (
-        <PhoneCallControls
-          phase={phase}
-          standby={standby}
-          video={video}
-          audio={audio}
-          onEnd={() => session.current?.finish()}
-        />
-      ),
-  };
-}
-
-export function StartVoiceButton({
-  size,
-  onPress,
-}: {
-  size: "regular" | "large";
-  onPress: () => void;
-}) {
+  const controls =
+    phase !== "off" && active && sameRoute
+      ? {
+          phase,
+          standby,
+          video,
+          audio,
+          muted,
+          onMute: active.mute,
+          startedAt,
+          onEnd: () => active.live.finish(),
+        }
+      : null;
   return (
-    <ComposerActionButton
-      accessibilityLabel="Start voice call"
-      icon="waveform"
-      size={size}
-      onPress={onPress}
-    />
+    <VoiceContext
+      value={{
+        active,
+        start: enabled && settings && !active ? start : undefined,
+        controls,
+        setInline,
+      }}
+    >
+      {children}
+      {controls && !inline ? (
+        <CallFooter>
+          <PhoneCallControls {...controls} />
+        </CallFooter>
+      ) : null}
+    </VoiceContext>
   );
 }

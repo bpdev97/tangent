@@ -1,11 +1,19 @@
 import {
+  EnvironmentId,
+  ThreadId,
   MessageId,
   RunId,
   type OrchestrationV2ProjectedTurnItem,
   type TangentLiveInput,
 } from "@t3tools/contracts";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { draftLive, LiveSession, type LiveCall, type LiveTransport } from "./tangentLive.ts";
+import {
+  draftLive,
+  LiveSession,
+  withVoicePreview,
+  type LiveCall,
+  type LiveTransport,
+} from "./tangentLive.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -14,6 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+const scope = { environmentId: EnvironmentId.make("host"), threadId: ThreadId.make("chat") };
 async function setup(send?: LiveCall, draft = false) {
   const actions: Array<TangentLiveInput["action"]> = [];
   const events: string[] = [];
@@ -46,7 +55,7 @@ async function setup(send?: LiveCall, draft = false) {
       receive = handler;
       return transport;
     },
-    { draft },
+    { draft, scope },
   );
   const emit = (e: unknown) => receive(JSON.stringify(e));
   return {
@@ -173,7 +182,7 @@ it("doesn't turn conversation, stale delegations or transcript fragments after E
   await vi.advanceTimersByTimeAsync(3000);
   expect(v.actions.map((a) => a.kind)).toEqual(["connect", "transcript", "transcript"]);
 });
-it("saves speech promptly and reveals the exchange together", async () => {
+it("streams both speakers locally, replacing each partial with its own saved line", async () => {
   const notes: { id: string; text: string; updatedAt: string }[] = [];
   const v = await setup(async (a) => {
     if (a.kind === "transcript") notes.push({ id: a.id, text: a.text, updatedAt: a.createdAt });
@@ -181,16 +190,34 @@ it("saves speech promptly and reveals the exchange together", async () => {
   }, false);
   v.emit({ type: "session.updated" });
   v.emit({ type: "live.words", role: "user", text: "Which", start: 0, end: 500 });
+  await vi.advanceTimersByTimeAsync(100);
+  const first = LiveSession.previewFor(scope)?.[0];
+  expect(first).toMatchObject({ role: "user", text: "Which" });
+  expect(
+    LiveSession.previewFor({ ...scope, environmentId: EnvironmentId.make("other") }),
+  ).toBeUndefined();
+  expect(LiveSession.previewFor({ ...scope, threadId: ThreadId.make("other") })).toBeUndefined();
+  expect(notes).toHaveLength(0);
   v.emit({ type: "live.words", role: "user", text: " one?", start: 500, end: 800 });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(LiveSession.previewFor(scope)).toMatchObject([{ id: first?.id, text: "Which one?" }]);
   await vi.advanceTimersByTimeAsync(1900);
   expect(notes).toHaveLength(1);
-  expect(v.history).toEqual([]);
-  v.emit({ type: "live.words", role: "assistant", text: "The second.", start: 1000, end: 1480 });
+  expect(v.history).toEqual([["Which one?"]]);
+  v.emit({ type: "live.words", role: "assistant", text: "The", start: 1000, end: 1200 });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(withVoicePreview(notes, LiveSession.previewFor(scope))?.map((n) => n.text)).toEqual([
+    "Which one?",
+    "The",
+  ]);
+  v.emit({ type: "live.words", role: "assistant", text: " second.", start: 1200, end: 1480 });
   await vi.advanceTimersByTimeAsync(1900);
-  expect(v.history).toEqual([["Which one?", "The second."]]);
+  expect(v.history.at(-1)).toEqual(["Which one?", "The second."]);
+  expect(LiveSession.previewFor(scope)).toEqual([]);
   v.emit({ type: "live.words", role: "user", text: "Thanks!", start: 4100, end: 4600 });
   await vi.advanceTimersByTimeAsync(2000);
   v.session.stop();
+  expect(LiveSession.previewFor(scope)).toBeUndefined();
   expect(v.history.at(-1)?.at(-1)).toBe("Thanks!");
 });
 it("keeps the last word of a question when speech overlaps the first answer packet", async () => {
@@ -415,5 +442,55 @@ it("keeps a late scanner question before its reply and sends the same punctuatio
   expect(transcript[0]!.createdAt < transcript[1]!.createdAt).toBe(true);
   expect(transcript[0]!.text).toBe("Hmm. Is it any good? Try v1.2 at example.com");
   expect(v.actions.find((a) => a.kind === "send")?.text).toBe(transcript[0]!.text);
+  v.session.stop();
+});
+
+it("only a delegated call can receive an agent hang-up and it flushes the last words", async () => {
+  const end = Promise.withResolvers<{ kind: "endCall" }>();
+  const v = await setup(async (action) => {
+    if (action.kind === "send") return { kind: "sent", runId: RunId.make("spoken") };
+    if (action.kind === "wait") return end.promise;
+    return { kind: "notes", notes: [] };
+  });
+  v.emit({ type: "session.updated" });
+  v.emit({ type: "live.words", role: "user", start: 0, end: 320, text: "Please hang up." });
+  v.emit({ type: "endCall" });
+  expect(v.phases.at(-1)).toBe("live");
+  v.emit({ type: "live.delegate", id: "request", offset: 320 });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(v.actions.at(-1)).toMatchObject({ kind: "wait", allowEndCall: true });
+  v.emit({ type: "live.words", role: "user", start: 420, end: 500, text: "Thanks." });
+  end.resolve({ kind: "endCall" });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(v.phases.at(-1)).toBe("finishing");
+  expect(v.events.at(-1)).toBe("clear");
+  v.emit({ type: "live.closed" });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(v.closed()).toBe(true);
+  expect(v.actions.at(-1)).toMatchObject({ kind: "transcript", text: "Thanks." });
+});
+
+it("switches from a typed result to an interruptible voice wait when speech steers the same run", async () => {
+  const v = await setup(async (action, signal) => {
+    if (action.kind === "send") return { kind: "sent", runId: RunId.make("r1") };
+    if (action.kind !== "wait") return { kind: "notes", notes: [] };
+    if (action.allowEndCall) return { kind: "endCall" };
+    return new Promise((_, reject) =>
+      signal.addEventListener("abort", () => reject(Error("cancelled"))),
+    );
+  }, true);
+  v.emit({ type: "session.updated" });
+  v.session.observeThread(typedTurn(1, "Check my changes."));
+  expect(v.actions.at(-1)).not.toHaveProperty("allowEndCall");
+  v.emit({
+    type: "live.words",
+    role: "user",
+    start: 0,
+    end: 200,
+    text: "Hang up and keep working.",
+  });
+  v.emit({ type: "live.delegate", id: "voice", offset: 200 });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(v.phases.at(-1)).toBe("finishing");
   v.session.stop();
 });

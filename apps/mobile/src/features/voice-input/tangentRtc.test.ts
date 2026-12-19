@@ -43,9 +43,16 @@ async function call(negotiated = true) {
       sender.track = value;
     }),
   };
+  const getStats = vi.fn(
+    async () =>
+      new Map([
+        ["remote", { type: "inbound-rtp", audioLevel: 0.8 }],
+        ["mic", { type: "media-source", audioLevel: 0.2 }],
+      ]),
+  );
   class Peer {
     addEventListener = vi.fn();
-    addTrack = vi.fn();
+    addTrack = vi.fn(() => ({ getStats }));
     addTransceiver() {
       return { currentDirection: negotiated ? "sendonly" : "inactive", sender };
     }
@@ -62,6 +69,7 @@ async function call(negotiated = true) {
   audio.ready(report);
   return {
     audio,
+    getStats,
     mic,
     getUserMedia,
     sender,
@@ -72,6 +80,17 @@ async function call(negotiated = true) {
     systemStop: () => events.dispatchEvent(new Event("ended")),
   };
 }
+
+it("meters only the local microphone and stops polling while muted or closed", async () => {
+  const c = await call();
+  expect(await c.audio.inputLevel()).toBe(0.2);
+  c.audio.mute(true);
+  expect(await c.audio.inputLevel()).toBe(0);
+  c.audio.mute(false);
+  c.audio.close();
+  expect(await c.audio.inputLevel()).toBe(0);
+  expect(c.getStats).toHaveBeenCalledOnce();
+});
 
 it("opens voice only, waits for iOS approval, then stops on the system indicator without unmuting", async () => {
   const c = await call();
@@ -85,7 +104,7 @@ it("opens voice only, waits for iOS approval, then stops on the system indicator
   const start = c.audio.video!.start("screen");
   await vi.waitFor(() => expect(screen.present).toHaveBeenCalledWith(c.track.id));
   expect(isSharingScreen(c.state())).toBe(false);
-  expect(isForegroundHandoffActive()).toBe(false);
+  expect(isForegroundHandoffActive()).toBe(true);
   expect(c.sender.replaceTrack).not.toHaveBeenCalled();
   expect(c.report).not.toHaveBeenCalled();
   decision.resolve(true);
@@ -99,7 +118,7 @@ it("opens voice only, waits for iOS approval, then stops on the system indicator
   await vi.waitFor(() => expect(c.sender.track).toBeNull());
   expect(isSharingScreen(c.state())).toBe(false);
   expect(c.mic.enabled).toBe(false);
-  expect(isForegroundHandoffActive()).toBe(false);
+  expect(isForegroundHandoffActive()).toBe(true);
   expect(c.release).toHaveBeenCalledOnce();
   expect(c.report.mock.calls).toEqual([["screen"], [null]]);
   c.audio.close();
@@ -156,6 +175,18 @@ it("makes the picker unreachable without a supported native build and a negotiat
   expect(screen.prepare).not.toHaveBeenCalled();
   expect(olderDevice.mic.enabled).toBe(true);
   olderDevice.audio.close();
+});
+
+it("defers updates throughout an audio call, including after the camera stops on lock", async () => {
+  const c = await call();
+  expect(isForegroundHandoffActive()).toBe(true);
+  await c.audio.video!.start("camera");
+  c.audio.video!.stop();
+  expect(c.track.stop).toHaveBeenCalledOnce();
+  expect(c.mic.enabled).toBe(true);
+  expect(isForegroundHandoffActive()).toBe(true);
+  c.audio.close();
+  expect(isForegroundHandoffActive()).toBe(false);
 });
 
 it("resumes deferred app updates after hangup while sharing", async () => {

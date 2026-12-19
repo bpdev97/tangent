@@ -45,20 +45,29 @@ Applications reuses that profile. A separate Preview installation uses its own d
 
 - Pick a voice and play a sample. Preview uses a short paid session with a fixed
   phrase and no microphone or thread content. Stop it before starting a call.
-- Click the waveform on desktop or tap it in an empty iPhone composer. On iPhone,
-  you can also hold the mic to call or tap it to dictate. Start in an existing
-  thread or a new local draft. The first saved speech or task creates the draft
-  thread. Ending an empty call leaves it empty.
+- Click the waveform on desktop. On iPhone, hold the mic to start a hands-free
+  call. Tap it to dictate or to open Voice settings if dictation is unavailable.
+  Start in an existing thread or a new local draft. The first saved speech or
+  task creates the draft thread. Ending an empty call leaves it empty.
 - Tangent remembers the voice notice by host on this device. The system controls
   microphone and camera permissions. Each call starts with video off.
+- On iPhone, tap the keyboard during a call to type in the same chat. Hide the
+  keyboard to return to the call controls. Your draft stays put.
 - Tap the camera during a call to start or stop sharing video.
+  On a narrow screen the preview shrinks when you type or scroll back. Tap
+  it to enlarge it. On a wide screen the camera sits beside your messages.
   On Mac and web you can also choose a screen or window. The picker asks which
   source to share each time. On desktop, drag the corner preview or minimize it.
   Minimizing leaves sharing on. **Stop sharing** ends capture while you keep talking.
-- On iPhone you can share the camera. Screen sharing is unavailable in this
-  build. Switching to another app ends the call.
-- Ending a call stops capture. Allow a moment for the last spoken words to
-  reach the thread.
+- Locking your iPhone or switching apps keeps connected voice calls running,
+  including the microphone unless muted. The camera turns off and stays off
+  until you turn it back on. iPhone screen sharing remains unavailable.
+- The Live Activity shows your chat title, call time and mute status, even
+  while your iPhone is locked. Tap the microphone to mute or unmute, the red
+  phone to hang up, or the title to return to Tangent. CarPlay on iOS 26 or
+  later can show the same status without buttons.
+- You can also ask the agent to hang up. Your chat and any ongoing work
+  stay open. Leaving the chat stops capture on iPhone.
 
 ### What the call can do
 
@@ -68,7 +77,8 @@ A correction can reach a running turn. The agent chooses its tools and uses this
 thread’s normal permissions. Approvals stay in the app. A spoken yes cannot grant
 permission. Check the written answer for links and the details behind a summary.
 
-Tangent saves completed speech in the same thread. A spoken recap can appear
+Both voices appear as you speak on the calling device. Tangent saves each
+completed line in the same thread. A spoken recap can appear
 under the written result. **Speak replies to typed messages** also lets the call
 follow new messages you type in this chat. During longer jobs, only visible answer
 text and progress are eligible for speech updates.

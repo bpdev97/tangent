@@ -4,7 +4,12 @@ import {
   type VideoControls,
   type VideoState,
 } from "@t3tools/client-runtime/tangentLive";
-import type { MediaStream, MediaStreamTrack, RTCRtpTransceiver } from "react-native-webrtc";
+import type {
+  MediaStream,
+  MediaStreamTrack,
+  RTCRtpSender,
+  RTCRtpTransceiver,
+} from "react-native-webrtc";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
 
 export type PhoneVideoState = VideoState<MediaStream>;
@@ -22,6 +27,7 @@ export type PhoneAudio = RtcAudio & {
   readonly canShareScreen: boolean;
   readonly video?: VideoControls | undefined;
   mute(muted: boolean): void;
+  inputLevel(): Promise<number>;
 };
 
 // Keep the native module out of Android and old clients. A missing module
@@ -49,6 +55,7 @@ export function phoneAudio(
 ): PhoneAudio {
   const peer = new rtc.RTCPeerConnection({ iceServers: [] });
   let mic: MediaStream | undefined;
+  let inputSender: RTCRtpSender | undefined;
   let output: MediaStreamTrack | undefined;
   let video: VideoControls | undefined;
   let channel: RTCRtpTransceiver | undefined;
@@ -87,6 +94,20 @@ export function phoneAudio(
     release,
     clear,
     mute,
+    async inputLevel() {
+      if (!inputSender || !ready || muted || released) return 0;
+      const reports: ReadonlyMap<string, { type: string; audioLevel?: number }> =
+        await inputSender.getStats();
+      for (const { type, audioLevel } of reports.values()) {
+        if (
+          type === "media-source" &&
+          typeof audioLevel === "number" &&
+          Number.isFinite(audioLevel)
+        )
+          return Math.max(0, Math.min(1, audioLevel));
+      }
+      return 0;
+    },
     canShareScreen: screen?.supported === true,
     get video() {
       return video;
@@ -101,11 +122,13 @@ export function phoneAudio(
       audio.addEventListener("ended", () => {
         if (!released) fail("The microphone disconnected.");
       });
-      peer.addTrack(audio, input);
+      inputSender = peer.addTrack(audio, input);
       channel = peer.addTransceiver("video", { direction: "sendonly" });
     },
     ready(report) {
       if (released) return;
+      // An OTA restart on device lock would tear down the WebRTC audio session.
+      endHandoff ??= beginForegroundHandoff();
       ready = true;
       mute(muted);
       if (channel?.currentDirection !== "sendonly") return change({ phase: "unavailable" });
@@ -130,12 +153,7 @@ export function phoneAudio(
           if (track && sender.track !== track) throw new Error("Video not attached");
         },
         report,
-        change(state) {
-          // A pending app update normally restarts Tangent on backgrounding.
-          if (isSharingScreen(state)) endHandoff ??= beginForegroundHandoff();
-          else resumeUpdates();
-          change(state);
-        },
+        change,
       });
       change({ phase: "off" });
     },

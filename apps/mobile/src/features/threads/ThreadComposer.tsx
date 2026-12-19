@@ -147,7 +147,7 @@ import {
   ComposerDictationLevelPill,
 } from "../voice-input/ComposerDictationControl";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import { StartVoiceButton, useTangentVoice } from "../voice-input/TangentVoice"; // Tangent(FORK-LIVE-001)
+import { useTangentVoice } from "../voice-input/TangentVoice"; // Tangent(FORK-LIVE-001)
 import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
@@ -580,7 +580,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const isEditorLocked = composerLocked || voiceInput.freezesEditor;
   const isSubmissionLocked = composerLocked || voiceInput.blocksSubmission;
-  const call = useTangentVoice(props); // Tangent(FORK-LIVE-001)
+  const call = useTangentVoice(props, inputRef, isFocused); // Tangent(FORK-LIVE-001)
+  const { collapsed } = call;
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
     messages,
@@ -627,7 +628,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     Platform.OS === "ios" && isFocused,
   );
   useAnimatedReaction(
-    () => compactEditor.rowHeight.get(),
+    () => (collapsed ? 0 : compactEditor.rowHeight.get()), // Tangent(FORK-LIVE-001)
     (height) => rowHeight?.set(height),
   );
   const nativePasteSubmit = useSubmitAfterNativeImages({
@@ -669,16 +670,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     sendBlockedReason === null &&
     !modelUnavailable;
   const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
-  // Tangent(FORK-LIVE-001): only replace the empty composer’s inactive Send action.
-  const startCall =
+  // Tangent(FORK-LIVE-001): the mic owns both gestures. Keep Send for drafts and dictation.
+  const hideIdleSend =
+    call.start !== undefined &&
     !hasContent &&
     queuedEdit === null &&
     !dictationOwnsSend &&
     !isSubmissionLocked &&
     !hasEditingAttachments &&
-    sendBlockedReason === null
-      ? call.start
-      : undefined;
+    sendBlockedReason === null;
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
@@ -974,8 +974,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         className="relative w-full self-center"
         style={{ maxWidth: props.contentMaxWidth }}
       >
-        {props.draftControls}
-        {showsCommandMenu || showDictationLevel ? (
+        {!call.controls && props.draftControls}
+        {!collapsed && (showsCommandMenu || showDictationLevel) ? (
           <ComposerPopoverAnchor passthrough={!showsCommandMenu}>
             <Animated.View
               className="gap-2"
@@ -1065,9 +1065,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         >
           {/* Tangent(FORK-LIVE-001) */}
           {call.controls}
-          {showsCommandMenu ? dictationError : null}
-          {showAttachmentStrip ? editingAttachments : null}
-          {attachmentBlockReason !== null ? (
+          {!collapsed && showsCommandMenu ? dictationError : null}
+          {!collapsed && showAttachmentStrip ? editingAttachments : null}
+          {!collapsed && attachmentBlockReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">
               <SymbolView
                 name="exclamationmark.triangle"
@@ -1084,6 +1084,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             </View>
           ) : null}
           <View
+            style={collapsed ? { display: "none" } : undefined}
             onLayout={(event) => {
               compactEditor.onRowLayout(event);
               setCompactRowWidth(event.nativeEvent.layout.width);
@@ -1311,7 +1312,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     rawAudio={acceptsAudio && rawAudioEnabled === true}
                     isAvailable={voiceInput.isAvailable}
                     disabled={isSubmissionLocked}
-                    onStart={startVoiceInput}
+                    onStart={call.start ? voiceInput.start : startVoiceInput}
                     onStop={voiceInput.stop}
                     onCancel={voiceInput.cancel}
                   />
@@ -1333,12 +1334,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     disabled={!props.canOperateThread || resumingQueue}
                     onPress={() => void handleResumeQueue()}
                   />
-                ) : startCall ? (
-                  <StartVoiceButton
-                    size={usesLargeControls ? "large" : "regular"}
-                    onPress={startCall}
-                  />
-                ) : (
+                ) : hideIdleSend ? null : (
                   <SendActionButton
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={sendBlockedReason ?? sendLabel}

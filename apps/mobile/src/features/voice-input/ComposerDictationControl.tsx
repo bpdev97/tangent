@@ -185,10 +185,16 @@ function VoiceActionButton(props: {
         !props.disabled && "active:opacity-70",
       )}
       accessibilityActions={
-        props.onCancel ? [{ name: "cancel", label: gt`Cancel dictation` }] : undefined
+        props.onCancel
+          ? [{ name: "cancel", label: gt`Cancel dictation` }]
+          : props.onHold && !props.disabled
+            ? // oxlint-disable-next-line t3code/no-untranslated-copy -- Tangent(FORK-LIVE-001) personal call action
+              [{ name: "call", label: "Start voice call" }]
+            : undefined
       }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "cancel") props.onCancel?.();
+        if (event.nativeEvent.actionName === "call" && !props.disabled) props.onHold?.();
       }}
       // Tangent(FORK-LIVE-001) Preserve the recording cancel gesture.
       onLongPress={props.onCancel ?? props.onHold}
@@ -296,14 +302,17 @@ export function ComposerDictationButton(props: {
   const navigation = useNavigation();
   const phase = props.state.phase;
   if (!props.isAvailable) {
-    if (phase !== "error" || props.state.errorCode === "no-speech") return null;
+    // Tangent(FORK-LIVE-001): a call works even without an installed dictation model.
+    if (!props.onLive && (phase !== "error" || props.state.errorCode === "no-speech")) return null;
     const closeInspectorSheet = use(InspectorSheetContext);
     const openVoice = () => navigation.navigate("SettingsVoice");
     return (
       <VoiceActionButton
         size={props.size}
         accessibilityLabel={gt`Voice`}
-        icon="gearshape"
+        icon={props.onLive ? "mic" : "gearshape"}
+        onHold={props.onLive}
+        disabled={!!props.onLive && props.disabled === true}
         onPress={closeInspectorSheet ? () => closeInspectorSheet(openVoice) : openVoice}
       />
     );

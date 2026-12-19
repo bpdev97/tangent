@@ -511,7 +511,9 @@ export interface ThreadFeedProps {
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
-  readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
+  // Tangent(FORK-LIVE-001)
+  readonly onIsAtEndChange?: (isAtEnd: boolean, dragging: boolean) => void;
+  readonly cameraSpacer?: number;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
@@ -523,6 +525,7 @@ const USER_MESSAGE_COPY_MENU_ACTIONS = [
 ];
 
 function UserMessageCopyButton(props: {
+  readonly transcript?: boolean; // Tangent(FORK-LIVE-001)
   readonly text: string;
   readonly onBeforeCopy: () => void;
   readonly onCopy: (() => Promise<void>) | undefined;
@@ -537,7 +540,7 @@ function UserMessageCopyButton(props: {
       onBeforeCopy={props.onBeforeCopy}
       onCopy={props.onCopy}
       tintColor={props.tintColor}
-      buttonSize={28}
+      buttonSize={props.transcript ? 44 : 28} // Tangent(FORK-LIVE-001)
       iconSize={13}
     />
   );
@@ -2760,6 +2763,7 @@ function renderFeedEntry(
             context: message.context,
           })
         : null;
+      const transcript = message.id.startsWith("voice:live_u_"); // Tangent(FORK-LIVE-001)
       const voiceOnly =
         standaloneMedia &&
         !renderedText.trim() &&
@@ -2773,7 +2777,10 @@ function renderFeedEntry(
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            "items-end",
+            !transcript && (props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2"),
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2982,7 +2989,12 @@ function renderFeedEntry(
             </View>
           ) : null}
           {bubbleBodyVisible ? (
-            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
+            <View
+              className={cn(
+                "flex-row items-center justify-end gap-1 pr-0.5",
+                !transcript && "mt-1",
+              )}
+            >
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
                   environmentId={senderRef.environmentId}
@@ -3040,6 +3052,7 @@ function renderFeedEntry(
               ) : null}
               {renderedText.trim().length > 0 ? (
                 <UserMessageCopyButton
+                  transcript={transcript}
                   text={renderedText}
                   onBeforeCopy={props.onCancelPendingWorkRowCopy}
                   onCopy={
@@ -3563,7 +3576,7 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
 
 // Tangent(FORK-LIVE-001): include speech before timeline folding.
 export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
-  const feedWithSpeech = useVoiceFeed(input.feed, input.detailRef);
+  const feedWithSpeech = useVoiceFeed(input.feed, input.detailRef, input);
   const props = feedWithSpeech === input.feed ? input : { ...input, feed: feedWithSpeech };
   const gt = useGT();
   const locale = useLocale();
@@ -4412,6 +4425,7 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDraggingRef = useRef(false); // Tangent(FORK-LIVE-001)
   const reportMetrics = (ready: boolean) => {
     const state = listRef.current?.getState();
     if (!state) return;
@@ -4426,7 +4440,7 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
     }
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
     // user leaving the end; only a scroll away stops end following.
-    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+    onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd, isDraggingRef.current); // Tangent(FORK-LIVE-001)
   };
   const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
   const historyAutoLoadRef = useRef<ThreadHistoryAutoLoadState>(
@@ -4434,7 +4448,6 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
   );
   const autoLoadThreadKeyRef = useRef(feedThreadKey);
   const autoLoadSettleFrameRef = useRef<number | null>(null);
-  const isDraggingRef = useRef(false);
   const keyboardDismissDragOriginRef = useRef<number | null>(null);
   const reflowScrollPendingRef = useRef(false);
   const reflowSettleFrameRef = useRef<number | null>(null);
@@ -5229,6 +5242,10 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
       >
         <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
           {gapControls(info.item.id)}
+          {/* Tangent(FORK-LIVE-001): transcript replies have no run footer. Restore the normal gap before the next question. */}
+          {info.item.type === "message" &&
+            info.item.message.role === "user" &&
+            groupedFeed[info.index - 1]?.id.startsWith("voice:live_a_") && <View className="h-4" />}
           {info.item.type === "message" &&
           info.item.message.projectedItem?.item.type === "user_message" &&
           info.item.message.projectedItem.item.freshContext ? (
@@ -5444,6 +5461,8 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
             ListHeaderComponent={
               <>
                 {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}
+                {/* Tangent(FORK-LIVE-001): fixed while sharing, including during scrollback. */}
+                {props.cameraSpacer ? <View style={{ height: props.cameraSpacer }} /> : null}
                 {setupAnchorIndex < 0 && props.worktreeSetup ? (
                   <WorktreeSetupCard
                     key={props.threadId}

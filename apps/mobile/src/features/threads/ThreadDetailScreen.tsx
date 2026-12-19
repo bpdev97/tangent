@@ -1,3 +1,5 @@
+import { usePhoneCamera } from "../voice-input/PhoneCamera"; // Tangent(FORK-LIVE-001)
+import { useDraftHasSpeech } from "../voice-input/voiceTimeline"; // Tangent(FORK-LIVE-001)
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -628,6 +630,7 @@ function ThreadDetailBody(
     setKeyboardStateSuspect(false);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Any keyboard visibility or height report clears the suspect flag set when the app resumed.
   }, [isKeyboardVisible, liveKeyboardHeight]);
+  const [typingInThread, setTypingInThread] = useState(false); // Tangent(FORK-LIVE-001)
   const handleOwnedInputFocusChange = (focused: boolean) => {
     ownedInputFocusedRef.current = focused;
     if (focused) {
@@ -1470,6 +1473,11 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
+  const draftSpeech = useDraftHasSpeech(
+    props.draftMode
+      ? { environmentId: props.environmentId, threadId: props.selectedThread.id }
+      : null,
+  ); // Tangent(FORK-LIVE-001)
   // Showing the thread counts as viewing it, before its live shell arrives too.
   useAtomMount(
     threadVisitTracker(
@@ -1714,7 +1722,26 @@ function ThreadDetailBody(
     });
   };
 
-  const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
+  // Tangent(FORK-LIVE-001)
+  const camera = usePhoneCamera({
+    width: screenWidth ?? 0,
+    height: screenAreaHeight,
+    top: navigationHeaderHeight,
+    left: controlInsets.left,
+    right: controlInsets.right,
+    keyboard: keyboardStickyEnabled ? Math.max(0, liveKeyboardHeight - composerKeyboardOffset) : 0,
+    composer: estimatedOverlayHeight,
+    typing: typingInThread,
+    atEnd: isAtEnd,
+    toEnd: () => {
+      void scrollMessageToEnd({ animated: false, closeKeyboard: false }).catch(() =>
+        freeze.set(false),
+      );
+    },
+    hidden: composerSlotHidden || !showContent,
+  });
+  const showScrollToEndButton =
+    (!props.draftMode || draftSpeech) && contentPresentationKind === "ready" && !isAtEnd;
   const { themeAppearance, themeVariables } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1846,7 +1873,12 @@ function ThreadDetailBody(
     layoutVariant,
     usesAutomaticContentInsets: props.usesAutomaticContentInsets,
     onHeaderMaterialVisibilityChange: props.onHeaderMaterialVisibilityChange,
-    onIsAtEndChange: setIsAtEnd,
+    // Tangent(FORK-LIVE-001)
+    cameraSpacer: camera.spacer,
+    onIsAtEndChange: (atEnd, dragging) => {
+      setIsAtEnd(atEnd);
+      camera.onScroll(atEnd, dragging);
+    },
     skills: selectedProviderSkills,
     onCiteAssistantText: canCiteAssistantText ? handleCiteAssistantText : undefined,
     onAttachPreviewFile:
@@ -1864,7 +1896,7 @@ function ThreadDetailBody(
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
-      {props.draftMode ? (
+      {props.draftMode && !draftSpeech ? (
         props.draftMode.content(
           navigationHeaderHeight,
           liveKeyboardHeight + estimatedOverlayHeight + 24,
@@ -1872,7 +1904,7 @@ function ThreadDetailBody(
         )
       ) : showContent ? (
         <View
-          style={{ flex: 1 }}
+          style={{ flex: 1, marginRight: camera.lane }} // Tangent(FORK-LIVE-001)
           onTouchStart={handleFeedTouchStart}
           onTouchMove={handleFeedTouchMove}
           onTouchEnd={handleFeedTouchEnd}
@@ -1928,6 +1960,7 @@ function ThreadDetailBody(
         />
       ) : null}
 
+      {camera.preview /* Tangent(FORK-LIVE-001) */}
       {showContent ? (
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
@@ -1991,7 +2024,10 @@ function ThreadDetailBody(
                 onLayout={handleComposerOverlayLayout}
                 className="w-full"
               >
-                <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
+                <View
+                  className="w-full self-center"
+                  style={{ maxWidth: contentMaxWidth, paddingRight: camera.lane }}
+                >
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
@@ -2361,7 +2397,10 @@ function ThreadDetailBody(
                         onShowUsageLimits={showUsageLimits}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}
-                        onEditorFocusChange={handleOwnedInputFocusChange}
+                        onEditorFocusChange={(focused) => {
+                          handleOwnedInputFocusChange(focused);
+                          setTypingInThread(focused); // Tangent(FORK-LIVE-001)
+                        }}
                       />
                     </>
                   )}

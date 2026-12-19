@@ -262,7 +262,7 @@ export function TangentVoice({
       { tuning: choice.tuning, onStandby: setStandby },
     );
     session.current = live;
-    void live.start(open, { draft: !!draft });
+    void live.start(open, { draft: !!draft, scope: { environmentId, threadId } });
   }
   const panel = asking ? (
     <div className="mx-2 mt-2 rounded-xl border border-border bg-muted/40 p-4 text-sm">

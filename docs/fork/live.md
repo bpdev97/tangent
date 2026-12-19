@@ -53,17 +53,25 @@ while hidden returns to voice. Hang up, leave the chat or close the page to
 release the microphone and camera. Use the chat's own window for Escape
 and page exit so another window cannot hang up a pop-out's call.
 
-On iPhone the empty Send slot starts a call. Keep the controls in the composer
-and close the call if that composer becomes hidden or changes owners. Set
-WebRTC’s default speaker route before creating the peer so the receiver is
-not the hands-free default. Keep headset selection under system control.
+On iPhone, hold the composer mic to call or use its VoiceOver action. A tap
+dictates or opens Voice settings if transcription is unavailable. Keep hold
+to cancel during dictation. Hide idle Send while the call gesture is available.
+Keep the normal editor mounted when the call bar hides it. Meter only the local
+microphone. Use one camera view across preview sizes, reserve its lane on wide
+screens, and dock it on narrow screens when typing or reading earlier messages.
+The chat route owns the session, mute state and timer. Keep controls in the composer and show them on the route
+while the composer is absent. Saving the same draft and temporarily losing the
+chat connection must preserve working media. Leave the route, switch chats or
+revoke permission to release capture. Give spoken replies a full turn gap before
+the next question. Set WebRTC’s default speaker route before creating the peer
+so the loudspeaker is the hands-free default. Keep headset selection under system control.
 The iOS 27 simulator SDK lacks ScreenCaptureKit. Guard both the screen module
 and the weak link to the framework.
 
 Tangent's App Store profile cannot sign `com.apple.developer.screen-recording`.
 Leave that entitlement and the `screen-capture` background mode out together.
 The native module checks the mode before advertising screen sharing, so the
-iPhone offers camera only and leaving the app ends the call. Restore both only
+iPhone offers camera only. Restore both only
 when Apple offers Screen Recording for this app and the profile includes it.
 
 For a provisioned iOS 27 build, `TangentScreen.m` adapts Apple's ScreenCaptureKit picker to
@@ -71,9 +79,15 @@ the existing `react-native-webrtc` track registry. Prepare registers an empty
 track. Present waits for a real screen frame before the shared controller
 attaches the track. Releasing a pending or active track closes its stream.
 Only the screen output feeds WebRTC. The mic still belongs to the call.
-An active screen share holds the existing app update deferral and allows
-switching apps. Any other call ends on backgrounding. Stopping from another
-app ends the call so the mic cannot stay active invisibly.
+
+After connection, audio and mute state survive locking the phone or switching
+apps. Stop camera capture and pending permission requests on backgrounding.
+Never start a call in the background. Defer app updates throughout the call.
+The local Live Activity shows the current thread title, duration and mute
+status. Keep it separate from agent notifications and end it when capture
+ends. Scope mute, unmute and hang-up intents to the current ActivityKit ID.
+Use a read-only small layout for CarPlay and Apple Watch. Keep the transcript
+out of the activity payload.
 
 Build with Xcode 27 or later and keep the `audio` background mode.
 No broadcast extension or extra app ID is used. Older iOS versions and Personal
@@ -99,6 +113,17 @@ utterance ID for the command and native message. Ignore stale or duplicate
 requests. Preserve normal steering, queueing, approvals and provider selection.
 Agent search and MCP access stay behind the existing thread service. The voice
 connection has no search, permission, file or shell tool.
+
+For an explicit hang-up request the voice model delegates to the chat agent.
+The thread-only `end_voice_call` tool can signal a single active voice wait on
+that agent’s current run. Refuse ambiguous targets, outside clients and subagents.
+Never interpret transcript or reply text as a control event. Ordinary typed
+readbacks do not opt in. End capture and flush final speech as with manual hang-up,
+leaving the underlying work alone.
+
+Show partial speech locally in the active chat and draft, scoped by environment
+and thread. Use the final utterance ID from the start. Keep it visible through
+the save and replace it by ID. Never write or delegate a partial transcript.
 
 Completed speech is append-only in the thread’s existing app-context store.
 Keep older speech and paired messages visible when `/clear` starts a fresh context.
@@ -131,6 +156,9 @@ call or re-dispatch a task to wake the connection.
   filters native duplicates and scopes voice history. `ProviderSessionManager.ts`
   supplies quoted context only for drivers that need it. Codex and Claude consume
   app context through their ordinary provider path.
+- `ThreadManagementService` owns pending voice waits. The orchestrator toolkit
+  registers the hang-up tool. Shared tool presentation and client work logs
+  describe its result.
 - Web `ChatView` and `ChatComposer` supply the scoped composer. `MessagesTimeline`
   merges speech before virtualization. `ChatCanvas` places the preview using
   existing mini-player layout and gestures. `VoiceSettingsPanel` and settings
@@ -138,7 +166,7 @@ call or re-dispatch a task to wake the connection.
 - Electron `preview/Manager.ts` uses the existing session handler for explicit
   window or screen selection. Preserve browser recording. The desktop build
   script supplies macOS permission descriptions.
-- Mobile voice settings, preferences, draft screen, thread detail, feed, composer
+- Mobile voice settings, preferences, draft screen, thread route, detail, feed, composer
   and dictation control supply the same thread and media lifecycle. The Expo
   module registration, app config, package manifest and lockfile carry native
   camera, WebRTC and playback requirements. Use a new iOS binary on native changes.
@@ -181,8 +209,8 @@ profile and a signed iOS build in addition to the fixture tests.
    mute persists and hanging up ends the track.
 5. Check zero video on start, then turn on camera once. Deny permission and
    retry. Use a generated color card. Switch sources and end sharing from both
-   the app and OS. Check actual track shutdown at hangup. Test camera flip and
-   backgrounding on iPhone. Confirm the current build hides Share screen.
+   the app and OS. Check actual track shutdown at hangup. Test camera flip, lock and unlock on iPhone. Verify that audio
+   continues, the camera stops, and the Live Activity clears on hang-up. Confirm the current build hides Share screen.
    When provisioned for Screen Recording on iOS 27, cancel the system picker,
    share an innocuous image in another app, rotate the device and test the
    system stop control there. Verify mute persists, no system audio is sent,

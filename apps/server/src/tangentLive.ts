@@ -15,7 +15,7 @@ import type { ThreadManagementService } from "./orchestration-v2/ThreadManagemen
 
 type Threads = Pick<
   ThreadManagementService["Service"],
-  "getThreadShell" | "sendToThread" | "waitForThread" | "getProjectThreadRecords"
+  "getThreadShell" | "sendToThread" | "waitForThread" | "getProjectThreadRecords" | "voiceCalls"
 >;
 const serializeContext = (value: unknown) => JSON.stringify(value).slice(0, 32000);
 const failure = (message: string): TangentLiveResult => ({ kind: "error", message });
@@ -122,13 +122,17 @@ export const handleLive = Effect.fn("TangentLive.handle")(
       return { kind: "sent" as const, runId: sent.run.id, queued: sent.run.status === "queued" };
     }
     if (action.kind !== "wait") return failure("Unknown Live action.");
-    const result = yield* threads.waitForThread({
+    const waiting = threads.waitForThread({
       threadId,
       projectId,
       runId: action.runId,
       timeoutMs: 10000,
       untilDelegatedWorkSettled: true,
     });
+    const result = yield* action.allowEndCall
+      ? threads.voiceCalls.wait(threadId, action.runId, waiting)
+      : waiting;
+    if ("kind" in result) return result;
     if (result.timedOut) return { kind: "waiting" as const };
     const run = result.resultRun ?? result.run;
     if (!run || run.status !== "completed")

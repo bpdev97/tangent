@@ -13,6 +13,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ProjectedTurnItem,
   RunId,
+  ScopedThreadRef,
   TangentLiveInput,
   TangentLiveResult,
 } from "@t3tools/contracts";
@@ -76,19 +77,68 @@ export function queuedVoiceIds(
   }
   return ids;
 }
+const noteId = (role: "user" | "assistant", item: string) =>
+  (role === "user" ? "live_u_" : "live_a_") + item;
+
+const previewListeners = new Set<() => void>();
+export function subscribeVoicePreview(notify: () => void) {
+  previewListeners.add(notify);
+  return () => {
+    previewListeners.delete(notify);
+  };
+}
+function notifyPreview() {
+  for (const listener of previewListeners) listener();
+}
+
+export function withVoicePreview(
+  saved: readonly VoiceNote[] | undefined,
+  preview: readonly VoiceNote[] | undefined,
+) {
+  if (!preview?.length) return saved;
+  if (!saved?.length) return preview;
+  const ids = new Set(saved.map((note) => note.id));
+  return [...saved, ...preview.filter((note) => !ids.has(note.id))];
+}
+
 let active: LiveSession | undefined;
 export class LiveSession {
   private transport?: LiveTransport;
   private controller = new AbortController();
   private pending = new Map<string, string>();
   private watchedRuns = new Set<string>();
+  private typedWaits = new Map<RunId, AbortController>();
   private writes = Promise.resolve();
   private failedSave = false;
-  private pendingWrites = 0;
-  private heldNotes: ReadonlyArray<VoiceNote> | undefined;
-  private publishHeld() {
-    if (this.heldNotes) this.notes(this.heldNotes);
-    this.heldNotes = undefined;
+  private scope: ScopedThreadRef | undefined;
+  private saving = new Map<string, VoiceNote>();
+  private preview: readonly VoiceNote[] = [];
+  private previewScheduled = false;
+  static previewFor(scope: ScopedThreadRef | null) {
+    return scope &&
+      active?.scope?.environmentId === scope.environmentId &&
+      active.scope.threadId === scope.threadId
+      ? active.preview
+      : undefined;
+  }
+  private schedulePreview() {
+    if (!this.scope || this.previewScheduled || this.stopped) return;
+    this.previewScheduled = true;
+    // Coalesce data-channel deltas so a word split across packets costs one feed update.
+    this.later(100, () => {
+      this.previewScheduled = false;
+      this.preview = [
+        ...this.saving.values(),
+        ...this.gpt.preview().map(({ role, id, text, createdAt }) => ({
+          id: noteId(role, id),
+          role,
+          text,
+          createdAt,
+          updatedAt: createdAt,
+        })),
+      ];
+      notifyPreview();
+    });
   }
   private lastTime = 0;
   private stamp() {
@@ -125,8 +175,9 @@ export class LiveSession {
       this.saveFailure();
       return;
     }
-    const id = (role === "user" ? "live_u_" : "live_a_") + item;
-    this.pendingWrites++;
+    const id = noteId(role, item);
+    this.saving.set(id, { id, role, text, createdAt, updatedAt: createdAt });
+    this.schedulePreview();
     // Completed turns may outlive the microphone. A save can never dispatch work.
     this.writes = this.writes
       .then(async () => {
@@ -137,28 +188,18 @@ export class LiveSession {
           text: text.trim(),
           createdAt,
         });
-        if (saved.kind !== "notes") {
-          this.saveFailure();
-          this.publishHeld();
-          return;
-        }
-        // Save speech immediately for handoffs. Reveal both sides together when the
-        // spoken reply settles, including unanswered speech when leaving the call.
-        if (role === "user" && !this.stopped && !this.finishing) {
-          this.heldNotes = saved.notes;
-        } else {
-          this.heldNotes = undefined;
-          this.notes(saved.notes);
-        }
+        if (saved.kind !== "notes") return this.saveFailure();
+        this.notes(saved.notes);
       })
       .catch(() => this.saveFailure())
       .finally(() => {
-        this.pendingWrites--;
+        this.saving.delete(id);
+        this.schedulePreview();
         this.drain();
       });
   }
   private drain() {
-    if (this.finishing && !this.drainingGpt && !this.pendingWrites) this.stop();
+    if (this.finishing && !this.drainingGpt && !this.saving.size) this.stop();
   }
   private finishing = false;
   private ready = false;
@@ -235,6 +276,8 @@ export class LiveSession {
     }
     if (updating) this.pending.set(result.runId, text);
     this.tasks.set(result.runId, task);
+    // A spoken correction can join a typed run. Replace its read-only wait immediately.
+    this.typedWaits.get(result.runId)?.abort();
     this.gpt.update(
       result.queued
         ? "Request accepted and queued behind current work."
@@ -246,12 +289,13 @@ export class LiveSession {
     );
     this.follow(result.runId, text);
   }
-  async start(open: OpenLive, options?: { draft: boolean }) {
+  async start(open: OpenLive, options?: { draft: boolean; scope?: ScopedThreadRef }) {
     if (this.stopped || this.transport) return;
     // A promoted draft can first appear in the projection WITH its first typed
     // run already present. Only existing threads should baseline that run away.
     if (options?.draft) this.lastOrdinal = 0;
     active?.stop();
+    this.scope = options?.scope;
     active = this;
     this.update("connecting");
     this.later(30000, () => {
@@ -279,10 +323,14 @@ export class LiveSession {
   }
   readonly stop = (error?: string) => {
     if (this.stopped) return;
-    if (active === this) active = undefined;
+    if (active === this) {
+      active = undefined;
+      notifyPreview();
+    }
     this.gpt.finish();
-    this.publishHeld();
     this.controller.abort();
+    for (const wait of this.typedWaits.values()) wait.abort();
+    this.typedWaits.clear();
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     try {
@@ -344,8 +392,10 @@ export class LiveSession {
       typeof event.start === "number" &&
       typeof event.end === "number"
     ) {
-      if (!this.finishing || event.role === "user")
+      if (!this.finishing || event.role === "user") {
         this.gpt.words(event.role, event.text, event.start, event.end);
+        this.schedulePreview();
+      }
     } else if (
       event.type === "live.delegate" &&
       typeof event.id === "string" &&
@@ -508,7 +558,24 @@ export class LiveSession {
   }
   private async watch(runId: RunId) {
     while (!this.stopped && !this.finishing) {
-      const result = await this.call({ kind: "wait", runId }, this.controller.signal);
+      const allowEndCall = this.tasks.has(runId);
+      const typed = allowEndCall ? undefined : new AbortController();
+      if (typed) this.typedWaits.set(runId, typed);
+      let result: TangentLiveResult;
+      try {
+        result = await this.call(
+          { kind: "wait", runId, ...(allowEndCall ? { allowEndCall } : {}) },
+          typed?.signal ?? this.controller.signal,
+        );
+      } catch (error) {
+        if (typed?.signal.aborted) continue;
+        throw error;
+      } finally {
+        this.typedWaits.delete(runId);
+      }
+      if (typed?.signal.aborted) continue;
+      if (this.stopped || this.finishing) return;
+      if (allowEndCall && result.kind === "endCall") return this.finish();
       if (result.kind === "waiting") continue;
       return this.report(
         runId,

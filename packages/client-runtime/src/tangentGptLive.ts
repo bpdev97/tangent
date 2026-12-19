@@ -67,6 +67,18 @@ export class GptConversation {
       /* A truncated context must never become an instruction. */
     }
   }
+  preview() {
+    return Object.values(this.current).flatMap((line) => {
+      const text = spokenText(line.text);
+      if (!text || /^[.,!?…]+$/u.test(text)) return [];
+      if (
+        line.role === "assistant" &&
+        [...this.readbacks].some((answer) => answer.startsWith(text))
+      )
+        return [];
+      return [{ ...line, text }];
+    });
+  }
   private flush(role: Role) {
     const line = this.current[role];
     if (!line) return;
