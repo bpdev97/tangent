@@ -1,18 +1,21 @@
-import { useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useQuietThreadProjection } from "../../state/entities";
 import {
   LiveSession,
   subscribeVoicePreview,
   withVoicePreview,
   queuedVoiceIds,
-  type VoiceNote,
+  type VoiceHistory,
+  savedVoiceNotes,
+  watchVoiceHistory,
 } from "@t3tools/client-runtime/tangentLive";
-import { useEffect, useEffectEvent } from "react";
+import { RegistryContext } from "@effect/atom-react";
 import { type TimelineRow } from "./timelineRowContext";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { serverEnvironment } from "../../state/server";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { decisionRows, mergeDecisions, subscribeDecisions } from "./voiceDecisions";
+import { decisionRows, mergeDecisions } from "./voiceDecisions";
 
 export function useVoiceRows(
   rows: TimelineRow[],
@@ -21,55 +24,29 @@ export function useVoiceRows(
 ) {
   const environmentId = ref?.environmentId;
   const threadId = ref?.threadId;
-  const command = useAtomCommand(serverEnvironment.tangentLive, { reportFailure: false });
-  const read = useEffectEvent((scope: ScopedThreadRef, signal: AbortSignal) =>
-    command(
-      {
-        environmentId: scope.environmentId,
-        input: { threadId: scope.threadId, action: { kind: "notes" } },
-      },
-      { signal },
-    ),
-  );
-  const [state, setState] = useState<{
-    ref: ScopedThreadRef;
-    notes: readonly VoiceNote[];
-  } | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Synchronize persisted messages on thread switches, focus and completed writes.
+  const registry = useContext(RegistryContext);
+  const view = useOwnerWindow();
+  const [state, setState] = useState<VoiceHistory>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follow this thread's transcript while mounted and refresh on window focus.
   useEffect(() => {
     if (!threadId || !environmentId) return;
-    const scope = { environmentId, threadId };
-    let pending: AbortController | undefined;
-    const show = (list: ReadonlyArray<VoiceNote>) => {
-      pending?.abort();
-      setState({ ref: scope, notes: list });
-    };
-    const refresh = () => {
-      pending?.abort();
-      const controller = new AbortController();
-      pending = controller;
-      void read(scope, controller.signal).then((result) => {
-        if (
-          !controller.signal.aborted &&
-          result._tag === "Success" &&
-          result.value.kind === "notes"
-        )
-          show(result.value.notes);
-      });
-    };
-    const unsubscribe = subscribeDecisions(scope, show);
-    refresh();
-    window.addEventListener("focus", refresh);
+    const history = watchVoiceHistory(
+      { environmentId, threadId },
+      (target, options) =>
+        runAtomCommand(registry, serverEnvironment.tangentLive, target, {
+          ...options,
+          reportFailure: false,
+        }),
+      setState,
+    );
+    view.addEventListener("focus", history.refresh);
     return () => {
-      pending?.abort();
-      unsubscribe();
-      window.removeEventListener("focus", refresh);
+      view.removeEventListener("focus", history.refresh);
+      history.dispose();
     };
-  }, [threadId, environmentId]);
-  const current =
-    state?.ref.threadId === threadId && state?.ref.environmentId === environmentId ? state : null;
+  }, [registry, threadId, environmentId, view]);
   const preview = useSyncExternalStore(subscribeVoicePreview, () => LiveSession.previewFor(ref));
-  const notes = current?.notes;
+  const notes = savedVoiceNotes(state, ref);
   const speech = decisionRows(withVoicePreview(notes, preview) ?? []);
   const thread = useQuietThreadProjection(speech.length ? ref : null);
   return mergeDecisions(rows, speech, hasEarlier, queuedVoiceIds(thread?.projection.runs));

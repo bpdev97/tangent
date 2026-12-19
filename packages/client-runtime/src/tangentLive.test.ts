@@ -6,6 +6,14 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type TangentLiveInput,
 } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import {
+  publishVoiceHistory,
+  watchVoiceHistory,
+  savedVoiceNotes,
+  type VoiceHistory,
+} from "./tangentVoiceHistory.ts";
+import { deriveThreadFeedPresentation, type ThreadFeedEntry } from "./work-log/threadFeed.ts";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import {
   draftLive,
@@ -18,7 +26,10 @@ import {
 beforeEach(() => {
   vi.useFakeTimers();
 });
+const subscriptions = new Set<() => void>();
 afterEach(() => {
+  for (const dispose of subscriptions) dispose();
+  subscriptions.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -40,8 +51,13 @@ async function setup(send?: LiveCall, draft = false) {
       return { kind: "reply", text: "Done" };
     },
     (phase) => phases.push(phase),
-    (notes) => history.push(notes.map((n) => n.text)),
   );
+  const subscription = watchVoiceHistory(
+    scope,
+    async () => AsyncResult.success({ kind: "blocked" as const }),
+    ({ notes }) => history.push(notes.map((n) => n.text)),
+  );
+  subscriptions.add(subscription.dispose);
   const transport: LiveTransport = {
     start: async () => {},
     clear: () => events.push("clear"),
@@ -68,6 +84,75 @@ async function setup(send?: LiveCall, draft = false) {
     closed: () => closed,
   };
 }
+it("keeps saved speech scoped and ignores stale reads after a save, refresh or exit", async () => {
+  const delayed = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  const show = vi.fn<(state: VoiceHistory) => void>();
+  const history = watchVoiceHistory(
+    scope,
+    async (request, { signal }) => {
+      expect(request).toEqual({
+        environmentId: scope.environmentId,
+        input: { threadId: scope.threadId, action: { kind: "notes" } },
+      });
+      signals.push(signal);
+      await delayed.promise;
+      return AsyncResult.success({ kind: "notes" as const, notes: [] });
+    },
+    show,
+  );
+  const other = { ...scope, environmentId: EnvironmentId.make("other") };
+  publishVoiceHistory(other, []);
+  publishVoiceHistory({ ...scope, threadId: ThreadId.make("other") }, []);
+  expect(signals[0]?.aborted).toBe(false);
+  history.refresh();
+  expect(signals[0]?.aborted).toBe(true);
+  const notes = [{ id: "a", text: "Saved", updatedAt: "now" }];
+  publishVoiceHistory(scope, notes);
+  expect(signals[1]?.aborted).toBe(true);
+  expect(savedVoiceNotes(show.mock.calls[0]?.[0], other)).toBeUndefined();
+  history.refresh();
+  history.dispose();
+  expect(signals[2]?.aborted).toBe(true);
+  publishVoiceHistory(scope, []);
+  delayed.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(show).toHaveBeenCalledExactlyOnceWith({ ...scope, notes });
+});
+
+it("keeps a spoken status before a written answer and the spoken explanation after it", async () => {
+  vi.setSystemTime("2026-12-18T20:00:00.000Z");
+  const result = Promise.withResolvers<{ kind: "reply"; text: string }>();
+  const v = await setup(
+    async (a) => (a.kind === "wait" ? result.promise : { kind: "notes", notes: [] }),
+    true,
+  );
+  v.emit({ type: "session.updated" });
+  v.session.observeThread(typedTurn(1, "Can you plot it?"));
+  const words = (text: string, start: number, end: number) =>
+    v.emit({ type: "live.words", role: "assistant", text, start, end });
+  words("I’m still pulling the numbers.", 0, 500);
+  await vi.advanceTimersByTimeAsync(200);
+  const writtenAt = "2026-12-18T20:00:00.200Z";
+  result.resolve({ kind: "reply", text: "Here is the chart." });
+  await vi.advanceTimersByTimeAsync(100);
+  words("Yes, it’s plotted above.", 600, 1000);
+  words(" by Tuesday.", 1500, 1900);
+  words(" The line falls", 1000, 1500);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(LiveSession.previewFor(scope)?.map((line) => line.text)).toEqual([
+    "Yes, it’s plotted above. The line falls by Tuesday.",
+  ]);
+  await vi.advanceTimersByTimeAsync(2000);
+  const lines = v.actions.filter((a) => a.kind === "transcript");
+  expect(lines.map((a) => a.text)).toEqual([
+    "I’m still pulling the numbers.",
+    "Yes, it’s plotted above. The line falls by Tuesday.",
+  ]);
+  expect(lines[0]!.createdAt < writtenAt && writtenAt < lines[1]!.createdAt).toBe(true);
+  v.session.stop();
+});
+
 it("ends the previous call and times out an unanswered setup", async () => {
   const v = await setup();
   const next = await setup();
@@ -493,4 +578,35 @@ it("switches from a typed result to an interruptible voice wait when speech stee
   await vi.advanceTimersByTimeAsync(500);
   expect(v.phases.at(-1)).toBe("finishing");
   v.session.stop();
+});
+
+it("keeps consecutive spoken replies visible when the last transcript settles", () => {
+  const feed = (streaming: boolean): ThreadFeedEntry[] =>
+    ["voice:live_u_start", "voice:live_a_first", "voice:live_a_next"].map((key, index) => {
+      const id = MessageId.make(key);
+      const createdAt = `2026-12-18T10:00:0${index}.000Z`;
+      return {
+        type: "message",
+        id,
+        createdAt,
+        message: {
+          id,
+          text: ["Are you there?", "Yes.", "What do you need?"][index]!,
+          role: index === 0 ? "user" : "assistant",
+          streaming: streaming && index === 2,
+          runId: null,
+          visibility: "local",
+          sourceThreadId: scope.threadId,
+          attachments: [],
+          createdAt,
+          updatedAt: createdAt,
+        },
+      };
+    });
+  for (const streaming of [true, false]) {
+    const rows = feed(streaming);
+    expect(deriveThreadFeedPresentation(rows, null, new Set()).map((entry) => entry.id)).toEqual(
+      rows.map((entry) => entry.id),
+    );
+  }
 });

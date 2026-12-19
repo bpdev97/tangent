@@ -1,3 +1,4 @@
+import { StreamingMessage } from "../../native/tangentStreaming"; // Tangent(FORK-LIVE-001)
 import { useVoiceFeed } from "../voice-input/voiceTimeline"; // Tangent(FORK-LIVE-001)
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -514,6 +515,7 @@ export interface ThreadFeedProps {
   // Tangent(FORK-LIVE-001)
   readonly onIsAtEndChange?: (isAtEnd: boolean, dragging: boolean) => void;
   readonly cameraSpacer?: number;
+  readonly followingEnd?: boolean;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
@@ -3576,7 +3578,12 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
 
 // Tangent(FORK-LIVE-001): include speech before timeline folding.
 export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
-  const feedWithSpeech = useVoiceFeed(input.feed, input.detailRef, input);
+  const feedWithSpeech = useVoiceFeed(
+    input.feed,
+    input.detailRef,
+    input,
+    input.historyControls?.hasMoreHistory === true,
+  );
   const props = feedWithSpeech === input.feed ? input : { ...input, feed: feedWithSpeech };
   const gt = useGT();
   const locale = useLocale();
@@ -4504,6 +4511,11 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
     guestShare,
     m,
   );
+  // Tangent(FORK-LIVE-001): end follow already accounts for a growing row. A second
+  // size correction moves short chats up a line and back before the next update.
+  const lastMessage = presentedFeed.findLast((entry) => entry.type === "message");
+  const followingStream =
+    Platform.OS === "ios" && props.followingEnd && lastMessage?.message.streaming;
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4657,6 +4669,8 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
     loadedListKey !== feedThreadKey ||
     jumpToMessageId !== null ||
     anchoredEndSpace !== undefined;
+  // Tangent(FORK-LIVE-001): only a native history page can advance the load boundary.
+  const historyLeadingItemId = input.feed[0]?.id ?? null;
   const dispatchHistoryAutoLoad = (
     type: "scroll" | "intent-up" | "sync" | "layout-settled",
     nativeEvent?: NativeScrollEvent,
@@ -4702,7 +4716,7 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
       hasMoreHistory: props.historyControls?.hasMoreHistory ?? false,
       loading: props.historyControls?.loading ?? false,
       error: props.historyControls?.error ?? null,
-      leadingItemId: props.feed[0]?.id ?? null,
+      leadingItemId: historyLeadingItemId,
       gaps,
     };
     const next = transitionThreadHistoryAutoLoad(historyAutoLoadRef.current, {
@@ -4785,7 +4799,6 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
   }, [listRef, handleHeaderSizeChange, handleMetricsChange, handleTotalSizeChange]);
   const historyHasMore = props.historyControls?.hasMoreHistory ?? false;
   const historyError = props.historyControls?.error ?? null;
-  const historyLeadingItemId = props.feed[0]?.id ?? null;
   const syncHistoryAutoLoad = useEffectEvent(
     (snapshot: {
       readonly threadKey: string;
@@ -5234,7 +5247,8 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
         info.item.pendingMessage === undefined
       }
     >
-      <MessageImageGalleryScope
+      <ThreadMessageScope
+        reduceMotion={reduceMotion}
         entry={info.item}
         environmentId={props.environmentId}
         threadId={props.threadId}
@@ -5333,7 +5347,7 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
             <WorktreePreparingHeader />
           ) : null}
         </ThreadMediaVisibility>
-      </MessageImageGalleryScope>
+      </ThreadMessageScope>
     </DisclosureRow>
   );
 
@@ -5386,7 +5400,7 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
               jumpReady || props.sendingWithKeyboard ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END
             }
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
-            maintainVisibleContentPosition
+            maintainVisibleContentPosition={followingStream ? { data: true, size: false } : true}
             data={groupedFeed}
             extraData={listExtraData}
             renderItem={renderItem}
@@ -5423,7 +5437,8 @@ export const ThreadFeed = memo(function ThreadFeed(input: ThreadFeedProps) {
               : {})}
             scrollToOverflowEnabled
             estimatedItemSize={180}
-            alignItemsAtEnd
+            // Tangent(FORK-LIVE-001): short conversations grow down from the header.
+            alignItemsAtEnd={Platform.OS !== "ios"}
             initialScrollAtEnd
             onReady={() => {
               setLoadedListKey(feedThreadKey);
@@ -5620,7 +5635,8 @@ function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
   );
 }
 
-function MessageImageGalleryScope(props: {
+function ThreadMessageScope(props: {
+  reduceMotion: boolean;
   entry: ThreadFeedRow;
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -5635,5 +5651,15 @@ function MessageImageGalleryScope(props: {
           ...composerImageGallery(entry.pendingMessage?.attachments ?? [], environmentId),
         ]
       : [];
-  return <FilePreviewGallery value={images}>{props.children}</FilePreviewGallery>;
+  // Tangent(FORK-LIVE-001): scope motion to the current message, including nested markdown.
+  const streaming =
+    Platform.OS === "ios" &&
+    !props.reduceMotion &&
+    entry.type === "message" &&
+    entry.message.streaming;
+  return (
+    <FilePreviewGallery value={images}>
+      <StreamingMessage value={streaming}>{props.children}</StreamingMessage>
+    </FilePreviewGallery>
+  );
 }

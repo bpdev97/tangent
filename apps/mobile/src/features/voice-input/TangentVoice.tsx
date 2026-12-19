@@ -54,7 +54,6 @@ import {
   environmentThreadShells,
   threadEnvironment,
 } from "../../state/threads";
-import { notifyVoice } from "./voiceTimeline";
 import { type EnvironmentId, liveChoice } from "@t3tools/contracts";
 
 type VoiceProps = {
@@ -309,7 +308,6 @@ export function TangentVoiceHost({
         setPhase(next);
         if (error) Dialog.alert(next === "off" ? "Live voice stopped" : "Live voice", error);
       },
-      (list) => notifyVoice(environmentId, threadId, list),
     );
     const ticket = async () => {
       const connection = appAtomRegistry.get(

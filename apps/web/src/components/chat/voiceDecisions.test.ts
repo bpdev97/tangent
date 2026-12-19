@@ -1,11 +1,6 @@
-import { MessageId, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
-import {
-  mergeDecisions,
-  decisionRows,
-  subscribeDecisions,
-  publishDecisions,
-} from "./voiceDecisions";
+import { MessageId } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+import { mergeDecisions, decisionRows } from "./voiceDecisions";
 
 it("keeps a decision as a runless user message at its original point after an edit", () => {
   const timeline = decisionRows([
@@ -29,18 +24,6 @@ it("keeps a decision as a runless user message at its original point after an ed
   expect(mergeDecisions(timeline.slice(1), decisions, true)).toEqual(timeline.slice(1));
   expect(mergeDecisions(timeline, [], false)).toBe(timeline);
 });
-it("limits saved transcript events to the exact thread and environment and stops on unmount", () => {
-  const scope = { threadId: ThreadId.make("a"), environmentId: EnvironmentId.make("host") };
-  const show = vi.fn();
-  const unsubscribe = subscribeDecisions(scope, show);
-  publishDecisions({ ...scope, environmentId: EnvironmentId.make("other") }, []);
-  publishDecisions({ ...scope, threadId: ThreadId.make("b") }, []);
-  publishDecisions(scope, []);
-  unsubscribe();
-  publishDecisions(scope, []);
-  expect(show).toHaveBeenCalledExactlyOnceWith([]);
-});
-
 it("keeps each question next to its cited answer when results arrive in reverse order", () => {
   const rows = decisionRows([
     { id: "web_a", text: "Switch?", answer: "First result", createdAt: "01", updatedAt: "04" },

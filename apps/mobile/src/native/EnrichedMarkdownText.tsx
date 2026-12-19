@@ -1,3 +1,4 @@
+import { useMessageStreaming } from "./tangentStreaming"; // Tangent(FORK-LIVE-001)
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   markdownForNativeRendering,
@@ -233,6 +234,7 @@ function codeBlockElement(
 }
 
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
+  const streaming = useMessageStreaming(); // Tangent(FORK-LIVE-001)
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
@@ -452,6 +454,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       >
         <EnrichedMarkdownText
           markdown={markdown}
+          {...streaming}
           markdownStyle={markdownStyle}
           writingDirection={props.writingDirection}
           onLinksChange={onLinksChange}

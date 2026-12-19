@@ -1,11 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  MessageId,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { MessageId, type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import {
   LiveSession,
@@ -14,23 +9,22 @@ import {
   mergeVoiceTimeline,
   queuedVoiceIds,
   type VoiceNote,
+  type VoiceHistory,
+  savedVoiceNotes,
+  watchVoiceHistory,
 } from "@t3tools/client-runtime/tangentLive";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { serverEnvironment } from "../../state/server";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 
-type Listener = (env: EnvironmentId, id: ThreadId, notes: ReadonlyArray<VoiceNote>) => void;
-const listeners = new Set<Listener>();
-export const notifyVoice: Listener = (env, id, notes) => {
-  for (const listener of listeners) listener(env, id, notes);
-};
-
 function merge(
   feed: ReadonlyArray<ThreadFeedEntry>,
   notes: ReadonlyArray<VoiceNote>,
   threadId: ThreadId,
   queued: ReadonlySet<string>,
+  preview: readonly VoiceNote[] | undefined,
+  hasEarlier: boolean,
 ) {
   const speech: ThreadFeedEntry[] = [];
   for (const note of notes) {
@@ -47,7 +41,7 @@ function merge(
         text: note.text,
         attachments: [],
         runId: null,
-        streaming: false,
+        streaming: preview?.includes(note) ?? false,
         visibility: "local",
         sourceThreadId: threadId,
         createdAt,
@@ -58,6 +52,7 @@ function merge(
   speech.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return mergeVoiceTimeline<ThreadFeedEntry>(feed, speech, {
     queued,
+    hasEarlier,
     message: (entry) => (entry.type === "message" ? entry.message : undefined),
     withWords: (entry, text) =>
       entry.type === "message" ? { ...entry, message: { ...entry.message, text } } : entry,
@@ -70,51 +65,33 @@ export function useVoiceFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
   ref: ScopedThreadRef | null,
   scope: ScopedThreadRef,
+  hasEarlier: boolean,
 ) {
   const preview = useSyncExternalStore(subscribeVoicePreview, () => LiveSession.previewFor(scope));
   const environmentId = ref?.environmentId;
   const threadId = ref?.threadId;
-  const [state, set] = useState<{
-    env: EnvironmentId;
-    id: ThreadId;
-    notes: ReadonlyArray<VoiceNote>;
-  }>();
+  const [state, set] = useState<VoiceHistory>();
   useFocusEffect(
     useCallback(() => {
       if (environmentId === undefined || threadId === undefined) return;
-      const controller = new AbortController();
-      const receive: Listener = (env, id, notes) => {
-        if (env !== environmentId || id !== threadId) return;
-        controller.abort();
-        set({ env, id, notes });
-      };
-      listeners.add(receive);
-      void runAtomCommand(
-        appAtomRegistry,
-        serverEnvironment.tangentLive,
-        { environmentId, input: { threadId, action: { kind: "notes" } } },
-        { signal: controller.signal, reportFailure: false },
-      ).then((result) => {
-        if (
-          !controller.signal.aborted &&
-          result._tag === "Success" &&
-          result.value.kind === "notes"
-        )
-          receive(environmentId, threadId, result.value.notes);
-      });
-      return () => {
-        listeners.delete(receive);
-        controller.abort();
-      };
+      return watchVoiceHistory(
+        { environmentId, threadId },
+        (target, options) =>
+          runAtomCommand(appAtomRegistry, serverEnvironment.tangentLive, target, {
+            ...options,
+            reportFailure: false,
+          }),
+        set,
+      ).dispose;
     }, [environmentId, threadId]),
   );
-  const saved =
-    state && state.env === environmentId && state.id === threadId ? state.notes : undefined;
+  const saved = savedVoiceNotes(state, ref);
   const notes = useMemo(() => withVoicePreview(saved, preview), [saved, preview]);
   const runs = useQuietThreadStructure(notes?.length ? ref : null)?.projection.runs;
   const id = scope.threadId;
   return useMemo(
-    () => (notes?.length ? merge(feed, notes, id, queuedVoiceIds(runs)) : feed),
-    [id, notes, feed, runs],
+    () =>
+      notes?.length ? merge(feed, notes, id, queuedVoiceIds(runs), preview, hasEarlier) : feed,
+    [id, notes, feed, runs, preview, hasEarlier],
   );
 }

@@ -19,6 +19,7 @@ after the call and when switching coding providers.
 | Connection, media disposal and source replacement       | `packages/client-runtime/src/tangentRtc.ts` and `tangentVideo.ts`            |
 | Speech groups, delegation and result delivery           | `packages/client-runtime/src/tangentGptLive.ts` and `tangentLive.ts`         |
 | Thread operations and storage                           | `apps/server/src/tangentLive.ts` and `tangentVoiceNotes.ts`                  |
+| Transcript reads, focus refresh and save notifications  | `packages/client-runtime/src/tangentVoiceHistory.ts`                         |
 | Transcript order and pending requests                   | `packages/client-runtime/src/tangentTimeline.ts`                             |
 | Native media and gestures                               | `apps/mobile/src/features/voice-input` and `apps/web/src/components/chat`    |
 
@@ -57,8 +58,9 @@ On iPhone, hold the composer mic to call or use its VoiceOver action. A tap
 dictates or opens Voice settings if transcription is unavailable. Keep hold
 to cancel during dictation. Hide idle Send while the call gesture is available.
 Keep the normal editor mounted when the call bar hides it. Meter only the local
-microphone. Use one camera view across preview sizes, reserve its lane on wide
-screens, and dock it on narrow screens when typing or reading earlier messages.
+microphone. Use one camera view across preview sizes. On wide screens subtract
+the camera lane from both the outer layout and the feed’s measured column width.
+On narrow screens dock it when typing or reading earlier messages.
 The chat route owns the session, mute state and timer. Keep controls in the composer and show them on the route
 while the composer is absent. Saving the same draft and temporarily losing the
 chat connection must preserve working media. Leave the route, switch chats or
@@ -124,6 +126,16 @@ leaving the underlying work alone.
 Show partial speech locally in the active chat and draft, scoped by environment
 and thread. Use the final utterance ID from the start. Keep it visible through
 the save and replace it by ID. Never write or delegate a partial transcript.
+On iOS, use the native markdown renderer to pace and fade incoming replies and
+speech unless Reduce Motion is on. Saved history must appear immediately.
+Short iOS chats grow down from the header. While following a streaming message,
+let the list track the end without also shifting the viewport when the row grows.
+Keep position anchoring for history loads and while reading earlier messages.
+Keep earlier speech behind the same history boundary as written messages.
+Only native rows advance the history loader. Web and mobile subscribe to saves
+through the shared runtime. A newer save supersedes an in-flight read of that
+thread. Keep a spoken status separate from the explanation of a new written
+answer and order delayed deltas within an utterance by their audio offsets.
 
 Completed speech is append-only in the thread’s existing app-context store.
 Keep older speech and paired messages visible when `/clear` starts a fresh context.
@@ -166,7 +178,9 @@ call or re-dispatch a task to wake the connection.
 - Electron `preview/Manager.ts` uses the existing session handler for explicit
   window or screen selection. Preserve browser recording. The desktop build
   script supplies macOS permission descriptions.
-- Mobile voice settings, preferences, draft screen, thread route, detail, feed, composer
+- `work-log/threadFeed.ts` keeps each spoken answer visible when another follows
+  without an intervening prompt. Mobile `ThreadFeed` supplies the streaming state for `EnrichedMarkdownText`.
+  Mobile voice settings, preferences, draft screen, thread route, detail, feed, composer
   and dictation control supply the same thread and media lifecycle. The Expo
   module registration, app config, package manifest and lockfile carry native
   camera, WebRTC and playback requirements. Use a new iOS binary on native changes.

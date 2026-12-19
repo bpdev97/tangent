@@ -1,22 +1,8 @@
-import { MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts";
 import { mergeVoiceTimeline, type VoiceNote } from "@t3tools/client-runtime/tangentLive";
 import type { MessagesTimelineRow as Row } from "./MessagesTimeline.logic";
 
 type VoiceRow = Extract<Row, { kind: "message" }>;
-type Listener = (notes: ReadonlyArray<VoiceNote>) => void;
-const listeners = new Set<{ scope: ScopedThreadRef; notify: Listener }>();
-export function subscribeDecisions(scope: ScopedThreadRef, notify: Listener) {
-  const entry = { scope, notify };
-  listeners.add(entry);
-  return () => {
-    listeners.delete(entry);
-  };
-}
-export function publishDecisions(ref: ScopedThreadRef, notes: ReadonlyArray<VoiceNote>) {
-  for (const { scope, notify } of listeners) {
-    if (scope.environmentId === ref.environmentId && scope.threadId === ref.threadId) notify(notes);
-  }
-}
 export function decisionRows(notes: ReadonlyArray<VoiceNote>): VoiceRow[] {
   const rows: VoiceRow[] = [];
   for (const { id, role: speaker, text, answer, updatedAt, createdAt = updatedAt } of notes) {

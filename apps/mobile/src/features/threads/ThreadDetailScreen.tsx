@@ -1875,6 +1875,7 @@ function ThreadDetailBody(
     onHeaderMaterialVisibilityChange: props.onHeaderMaterialVisibilityChange,
     // Tangent(FORK-LIVE-001)
     cameraSpacer: camera.spacer,
+    followingEnd: isAtEnd,
     onIsAtEndChange: (atEnd, dragging) => {
       setIsAtEnd(atEnd);
       camera.onScroll(atEnd, dragging);
@@ -1930,7 +1931,8 @@ function ThreadDetailBody(
             )}
           >
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
-              <ColumnWidth width={columnWidth}>
+              {/* Tangent(FORK-LIVE-001): the split list pins its rows to this width, independent of the outer margin. */}
+              <ColumnWidth width={camera.feedWidth ?? columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
                   {props.selectedThreadFeed !== undefined ? (
                     <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />

@@ -1525,8 +1525,10 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
     if (
       entry.type === "message" &&
       entry.message.role === "assistant" &&
-      entry.message.projectedItem?.item.type === "assistant_message" &&
-      entry.message.projectedItem.item.phase === "final_answer"
+      // Tangent(FORK-LIVE-001): each spoken reply is a chat message, even without a run.
+      ((entry.message.runId === null && entry.message.id.startsWith("voice:live_a_")) ||
+        (entry.message.projectedItem?.item.type === "assistant_message" &&
+          entry.message.projectedItem.item.phase === "final_answer"))
     ) {
       ids.add(entry.message.id);
     }

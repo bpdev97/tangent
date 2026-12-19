@@ -24,6 +24,7 @@ export function usePhoneCamera(
   const frame = camera && !input.hidden && input.width > 0 ? cameraLayout(input) : null;
   return {
     lane: frame?.lane ?? 0,
+    feedWidth: frame?.split ? input.width - frame.lane : null,
     spacer: frame?.spacer ?? 0,
     onScroll: (atEnd: boolean, dragging: boolean) => {
       if (camera && dragging && !atEnd) setReading(true);

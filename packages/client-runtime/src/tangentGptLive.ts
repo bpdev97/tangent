@@ -3,6 +3,7 @@ type Speech = {
   role: Role;
   id: string;
   text: string;
+  parts: Array<{ start: number; text: string }>;
   createdAt: string;
   start: number;
   end: number;
@@ -32,7 +33,11 @@ export class GptConversation {
   private seen = new Set<string>();
   private seq = 0;
   private readbacks = new Set<string>();
+  private statusBeforeAnswer: Speech | undefined;
   rememberReadback(answer: string) {
+    // Wait for the next spoken sentence. Flushing on the result itself could
+    // also commit a question whose last words are still arriving.
+    this.statusBeforeAnswer = this.current.assistant;
     // The full reply already has a row. Only suppress an exact, imminent readback.
     const text = answer.trim();
     if (text && !this.readbacks.has(text)) {
@@ -88,6 +93,7 @@ export class GptConversation {
     const earlier = this.current[other];
     if (earlier && earlier.createdAt < line.createdAt) this.flush(other);
     delete this.current[role];
+    if (line === this.statusBeforeAnswer) this.statusBeforeAnswer = undefined;
     const text = spokenText(line.text);
     if (role === "assistant" && this.readbacks.delete(text)) return;
     if (text && !/^[.,!?…]+$/u.test(text)) this.hooks.save({ ...line, text });
@@ -113,6 +119,10 @@ export class GptConversation {
     if (
       previous &&
       (nextTurn ||
+        (previous === this.statusBeforeAnswer &&
+          start >= previous.end &&
+          /[.!?…。！？]\s*$/u.test(previous.text) &&
+          /[\p{L}\p{N}]/u.test(text)) ||
         start - previous.end > 1650 ||
         previous.claimed ||
         previous.text.length + text.length > 15800)
@@ -127,6 +137,7 @@ export class GptConversation {
         createdAt,
         id: "gpt_" + createdAt.replace(/\D/g, ""),
         text: "",
+        parts: [],
         start,
         end,
         claimed: false,
@@ -150,7 +161,16 @@ export class GptConversation {
         this.recent = this.recent.slice(-4);
       }
     }
-    line.text += text;
+    // Keep equal-offset deltas in wire order. Only rebuild the text for a late packet.
+    const last = line.parts.at(-1);
+    line.parts.push({ start, text });
+    if (last && start < last.start) {
+      line.parts.sort((a, b) => a.start - b.start);
+      line.text = line.parts.map((part) => part.text).join("");
+      line.start = Math.min(line.start, start);
+    } else {
+      line.text += text;
+    }
     line.end = Math.max(line.end, end);
     const length = line.text.length;
     this.hooks.later(1750, () => {

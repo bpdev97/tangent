@@ -22,7 +22,6 @@ import { createPortal } from "react-dom";
 import { AudioLinesIcon } from "lucide-react";
 import { VoiceCallBar } from "./VoiceCallBar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { publishDecisions } from "./voiceDecisions";
 import type { TangentLiveInput } from "@t3tools/contracts";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
@@ -228,9 +227,6 @@ export function TangentVoice({
             title: next === "off" ? "Voice call ended" : "Voice call",
             description: error,
           });
-      },
-      (list) => {
-        if (threadId) publishDecisions({ environmentId, threadId }, list);
       },
       setPendingJobs,
     );

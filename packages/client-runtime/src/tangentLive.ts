@@ -1,4 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Personal Live controls use English outside the upstream catalogs. */
+import { publishVoiceHistory, type VoiceNote } from "./tangentVoiceHistory.ts";
+export {
+  watchVoiceHistory,
+  savedVoiceNotes,
+  type VoiceHistory,
+  type VoiceNote,
+} from "./tangentVoiceHistory.ts";
 import { GptConversation } from "./tangentGptLive.ts";
 export { mergeVoiceTimeline } from "./tangentTimeline.ts";
 export { openRtc, type RtcAudio } from "./tangentRtc.ts";
@@ -63,7 +70,6 @@ export function draftLive(call: LiveCall, create: (title: string) => Promise<voi
   };
 }
 export type LivePhase = "off" | "connecting" | "listening" | "live" | "working" | "finishing";
-export type VoiceNote = Extract<TangentLiveResult, { kind: "notes" }>["notes"][number];
 // Native queued rows already own Send now/Edit/Cancel. A transcript must
 // not render another copy. Never deduplicate by text or by time.
 export function queuedVoiceIds(
@@ -189,7 +195,7 @@ export class LiveSession {
           createdAt,
         });
         if (saved.kind !== "notes") return this.saveFailure();
-        this.notes(saved.notes);
+        if (this.scope) publishVoiceHistory(this.scope, saved.notes);
       })
       .catch(() => this.saveFailure())
       .finally(() => {
@@ -210,18 +216,15 @@ export class LiveSession {
   private readonly update: (phase: LivePhase, error?: string) => void;
   private readonly activity: (jobs: number) => void;
   private readonly gpt: GptConversation;
-  private readonly notes: (notes: ReadonlyArray<VoiceNote>) => void;
   constructor(
     client: "web" | "mobile",
     call: LiveCall,
     update: (phase: LivePhase, error?: string) => void,
-    notes: (notes: ReadonlyArray<VoiceNote>) => void = () => {},
     activity: (jobs: number) => void = () => {},
   ) {
     this.client = client;
     this.call = call;
     this.update = update;
-    this.notes = notes;
     this.activity = activity;
     this.gpt = new GptConversation({
       stamp: () => this.stamp(),
